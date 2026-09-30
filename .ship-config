@@ -1,0 +1,3 @@
+# Local test gate for `gh ship` when CI is unavailable (see agent-tools ci/ship).
+# A dotfiles repo has no test suite: parse-check every tracked shell script instead.
+SHIP_LOCAL_TEST_CMD=git ls-files -z -- bin '*.sh' '*.zsh' '*.bash' | xargs -0 sh -c 'rc=0; for f; do [ -f "$f" ] && [ ! -L "$f" ] || continue; case "$f" in *.zsh) zsh -n "$f" || rc=1; continue;; esac; case "$(head -n1 "$f")" in "#!"*zsh*) zsh -n "$f" || rc=1;; "#!"*bash*|"#!/bin/sh"*|"#!"*" sh") bash -n "$f" || rc=1;; *) case "$f" in *.sh|*.bash) bash -n "$f" || rc=1;; esac;; esac; done; exit $rc' sh
