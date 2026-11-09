@@ -62,6 +62,9 @@ USER_SCRIPT = ".local/lib/mem-sentinel/mem_sentinel.py"
 USER_UNIT = ".config/systemd/user/mem-sentinel.service"
 USER_STAMP = ".local/state/mem-sentinel/installed.sha256"
 USER_LOG = "~/.local/state/mem-sentinel/sentinel.log"
+# PATH of the rootless unit: a user unit otherwise gets the PATH its manager had when it started, which after a boot
+# lacks the user's own directories, so omp-steer and tg-ctl (shebang `env bun`) never resolved (.files#154, agent-tools#1208)
+USER_UNIT_PATH = "%h/.local/bin:%h/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 SOURCE_SCRIPT = "ops/mem-sentinel/mem_sentinel.py"
 SOURCE_UNIT = "ops/mem-sentinel/mem-sentinel.service"
 SENTINEL_LOG = "/var/log/hang-probe/sentinel.log"
@@ -725,6 +728,7 @@ class UserSentinel(MemSentinel):
             "\n[Service]\n"
             f"ExecStart=/usr/bin/python3 -u %h/{USER_SCRIPT}\n"
             "Restart=always\nRestartSec=5\nEnvironment=PYTHONUNBUFFERED=1\nStandardOutput=null\nStandardError=journal\n"
+            f"Environment=PATH={USER_UNIT_PATH}\n"
             f"{body}"
             "\n[Install]\nWantedBy=default.target\n"
         )

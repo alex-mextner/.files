@@ -541,6 +541,25 @@ class RootlessFailover(Base):
         self.assertEqual(set(self.ok(module).values()), {True})
         self.assertFalse(any(call[0] == "runuser" for call in runner.queried))
 
+    def test_the_user_unit_puts_the_user_directories_on_its_path(self):
+        module, _ = self.user()
+        module.apply()
+        unit = (self.home / ms.USER_UNIT).read_text()
+        [line] = [line for line in unit.splitlines() if line.startswith("Environment=PATH=")]
+        directories = line.split("=", 2)[2].split(":")
+        self.assertEqual(directories[:2], ["%h/.local/bin", "%h/.bun/bin"])   # omp-steer, tg-ctl and its `env bun`
+        self.assertIn("/usr/bin", directories)
+
+    def test_an_installed_user_unit_without_the_path_is_drift(self):
+        module, _ = self.user()
+        module.apply()
+        unit = self.home / ms.USER_UNIT
+        unit.write_text("".join(line for line in unit.read_text().splitlines(keepends=True)
+                                if not line.startswith("Environment=PATH=")))
+        self.assertIn(False, self.ok(module).values())
+        module.apply()
+        self.assertEqual(set(self.ok(module).values()), {True})
+
     def test_user_install_is_idempotent_and_carries_the_tunables(self):
         module, runner = self.user(env=ENV)
         module.apply()
