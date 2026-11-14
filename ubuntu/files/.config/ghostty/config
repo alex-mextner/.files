@@ -30,3 +30,6 @@ shell-integration-features = ssh-env
 # - keybind = global:cmd+grave_accent=toggle_quick_terminal — quick terminal на Linux требует
 #   wlr-layer-shell, которого нет в GNOME/Mutter. Замена: GNOME-сочетание, запускающее Ghostty.
 # Скроллбэк по-прежнему определяет tmux (~/.tmux.conf), как и на Mac.
+
+# Avoid inflated I/O pressure accounting from io_uring idle waits.
+async-backend = epoll
