@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from dataclasses import dataclass
 from functools import lru_cache
@@ -262,7 +263,12 @@ class LoginDomTests(unittest.TestCase):
         source = Path(os.environ.get("RUTRACKER_LOGIN_PRODUCER", str(default)))
         spec = importlib.util.spec_from_file_location("pc_login_dom_producer", source)
         cls.producer = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.producer)
+        with (
+            patch.object(sys, "path", [str(source.parent), *sys.path]),
+            patch.dict(sys.modules),
+        ):
+            sys.modules.pop("ha_rutracker_browser_auth", None)
+            spec.loader.exec_module(cls.producer)
 
     def setUp(self) -> None:
         """Use synthetic credentials for each isolated request."""

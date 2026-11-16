@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,10 +34,15 @@ class PCLoginProducerTests(unittest.TestCase):
         self.assertIsNotNone(spec)
         self.assertIsNotNone(spec.loader)
         self.producer = importlib.util.module_from_spec(spec)
-        with patch(
-            "subprocess.run",
-            side_effect=AssertionError("import must not launch processes"),
+        with (
+            patch(
+                "subprocess.run",
+                side_effect=AssertionError("import must not launch processes"),
+            ),
+            patch.object(sys, "path", [str(path.parent), *sys.path]),
+            patch.dict(sys.modules),
         ):
+            sys.modules.pop("ha_rutracker_browser_auth", None)
             spec.loader.exec_module(self.producer)
         self.now = 0.0
         self.calls: list[list[str]] = []
@@ -105,15 +111,51 @@ class PCLoginProducerTests(unittest.TestCase):
 
     def test_positive_authenticated_page_allows_cookie_export(self) -> None:
         """Return the required flag only after affirmative page evidence."""
-        self.evidence = {"authenticated": True, "challenge": False}
+        self.evidence = {
+            "authenticated": True,
+            "challenge": False,
+            "user_agent": "FixtureBrowser/1.0",
+        }
         result = self._login()
         self.assertTrue(result.get("ok") is True)
         self.assertTrue(result.get("authenticated") is True)
         self.assertEqual(result.get("cookie_header"), "fixture=not-a-real-cookie")
+        self.assertEqual(result.get("user_agent"), "FixtureBrowser/1.0")
         self.assertEqual(
             sum(args == ["--json", "eval", "--stdin"] for args in self.calls),
             2,
         )
+
+    def test_authenticated_snapshot_requires_bounded_header_safe_user_agent(
+        self,
+    ) -> None:
+        """An incomplete or unsafe snapshot must stop before cookie export."""
+        for user_agent in (
+            None,
+            42,
+            {},
+            "",
+            " ",
+            " Fixture/1",
+            "Fixture/1 ",
+            "Fixture\r\nInjected: yes",
+            "Fixture\x00",
+            "Fixture\x7f",
+            "Браузер",
+            "F" * 1025,
+        ):
+            with self.subTest(user_agent=user_agent):
+                self.calls.clear()
+                self.evidence = {
+                    "authenticated": True,
+                    "challenge": False,
+                    "user_agent": user_agent,
+                }
+                result = self._login()
+                self.assertIs(result.get("ok"), False)
+                self.assertEqual(result.get("error"), "user_agent_invalid")
+                self.assertNotIn("cookie_header", result)
+                self.assertNotIn(["--json", "cookies", "get"], self.calls)
 
     def test_challenge_is_typed_and_never_exports_cookies(self) -> None:
         """A challenge is a user-visible failure, without automatic bypass."""
@@ -140,6 +182,44 @@ class PCLoginProducerTests(unittest.TestCase):
                 self.assertRaises(FileNotFoundError),
             ):
                 PCLoginProducerTests().setUp()
+
+    def test_helper_loads_from_resolved_sibling_without_ambient_module_cache(
+        self,
+    ) -> None:
+        """A selected checkout must own both producer and helper under spec loading."""
+        selected = Path(self.producer.__file__).resolve()
+        spec = importlib.util.spec_from_file_location(
+            "pc_login_sibling_contract", selected
+        )
+        candidate = importlib.util.module_from_spec(spec)
+        poison = object()
+        with (
+            patch.dict(sys.modules, {"ha_rutracker_browser_auth": poison}),
+            patch.object(
+                sys,
+                "path",
+                [
+                    entry
+                    for entry in sys.path
+                    if Path(entry).resolve() != selected.parent
+                ],
+            ),
+            patch(
+                "subprocess.run",
+                side_effect=AssertionError("import must not launch processes"),
+            ),
+        ):
+            spec.loader.exec_module(candidate)
+        sibling = selected.with_name("ha_rutracker_browser_auth.py")
+        self.assertEqual(
+            Path(candidate._browser_login_script.__code__.co_filename).resolve(),
+            sibling,
+        )
+        self.assertEqual(
+            Path(candidate._valid_browser_user_agent.__code__.co_filename).resolve(),
+            sibling,
+        )
+        self.assertIsNot(candidate._browser_auth_module, poison)
 
     def test_only_exact_tracker_cookie_domains_are_exported(self) -> None:
         """A similarly named foreign domain cannot enter the saved header."""
