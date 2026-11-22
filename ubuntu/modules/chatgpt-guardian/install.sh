@@ -976,8 +976,10 @@ if [ ${#login_held[@]} -gt 0 ]; then
   echo "login session in progress for ${login_held[*]} (relogin / profile-sync / the login helper holds the profile): its units, DevTools port and sign-in were left alone"
 fi
 if [ ${#unreachable[@]} -gt 0 ]; then
-  echo "the DevTools port of ${unreachable[*]} did not answer: its browser is not up (journalctl --user -u chatgpt-guardian-<workspace>-browser)" >&2
-  exit 1
+  # The browser unit is active here (a unit that is not running after its start stopped the run above), so a silent DevTools
+  # port is a busy or restarting browser, not a broken install: exit 75 lets the engine retry with backoff instead of failing the run.
+  echo "the DevTools port of ${unreachable[*]} did not answer: its browser is busy or restarting (journalctl --user -u chatgpt-guardian-<workspace>-browser)" >&2
+  exit 75
 fi
 if [ "$desktop_browser" = 1 ]; then
   manual "the home browser still runs on the desktop display, not on the private display :112, so the home guardian was not started or, when it was running, stopped (its --private-display flag would claim a window that is shared with this desktop): restart $home_browser_unit.service (its window closes, the profile and its tabs are restored), then run apply again"
