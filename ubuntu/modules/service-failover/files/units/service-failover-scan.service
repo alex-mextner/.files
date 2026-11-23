@@ -3,7 +3,8 @@ Description=service-failover: find failed or restart-looping services on this an
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/service-failover-scan
+ExecStart=:"@BIN@/service-failover-scan"
+EnvironmentFile=@CONFIG@/subscriptions.env
 # 180 s for the scan of every host, plus one delivery of the pending notices by --flush-notifications (90 s in all, see the
 # repair template) and a margin.
 TimeoutStartSec=300

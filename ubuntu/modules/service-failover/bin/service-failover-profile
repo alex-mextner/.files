@@ -1,0 +1,676 @@
+#!/usr/bin/env python3
+"""Trusted profile provisioning and one-time legacy-worker cutover evidence."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import ctypes
+import json
+import math
+import os
+import re
+import select
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SOURCE = "service-failover"
+WATCH_UNIT = "service-failover-subscriptions.service"
+CUTOVER_GENERATION = "shared-subscriptions-v1"
+
+
+def executable(name, override, alternatives=(), *, allow_fallback=True):
+    explicit = os.environ.get(override)
+    if explicit:
+        if not Path(explicit).is_absolute() or any(
+            char in explicit for char in "\n\r\0"
+        ):
+            raise ValueError(f"{override} must name an absolute executable")
+        return explicit
+    defaults = [
+        Path.home() / ".local/bin" / name,
+        Path.home() / ".local/mamba/envs/tools/bin" / name,
+        Path("/usr/bin") / name,
+        Path("/home/linuxbrew/.linuxbrew/bin") / name,
+    ]
+    candidates = [*alternatives, *(defaults if allow_fallback else [])]
+    chosen = next(
+        (path for path in candidates if path.is_file() and os.access(path, os.X_OK)),
+        candidates[0],
+    )
+    return str(chosen)
+
+
+def commands():
+    home = Path.home()
+    return {
+        "agent-sub": executable("agent-sub", "SERVICE_FAILOVER_AGENT_SUB"),
+        "tg-ctl": executable("tg-ctl", "SERVICE_FAILOVER_TG_CTL"),
+        "omp": executable(
+            "omp",
+            "SERVICE_FAILOVER_OMP",
+            [home / ".local/share/rig/bin/omp"],
+            allow_fallback=False,
+        ),
+        "tmux": executable(
+            "tmux",
+            "SERVICE_FAILOVER_TMUX",
+            [
+                home / ".local/mamba/envs/tools/bin/tmux",
+                Path("/home/linuxbrew/.linuxbrew/bin/tmux"),
+            ],
+        ),
+    }
+
+
+def profile(brief, paths=None):
+    paths = paths or commands()
+    return {
+        "schema_version": 1,
+        "source": SOURCE,
+        "cwd": "{launch_dir}",
+        "argv": [
+            paths["omp"],
+            "--session-dir",
+            "{launch_dir}/sessions",
+            "--append-system-prompt",
+            str(brief),
+            "--auto-approve",
+        ],
+        "tmux_bin": paths["tmux"],
+        "tg_ctl_bin": paths["tg-ctl"],
+        "startup_timeout_seconds": 90,
+        "reservation_seconds": 180,
+        "retry_seconds": 5,
+        "max_backoff_seconds": 60,
+    }
+
+
+def owned_json(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd) as stream:
+        info = os.fstat(stream.fileno())
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_size > 65536
+        ):
+            raise ValueError(
+                "shared configuration must be an owned regular mode0600 file"
+            )
+        value = json.load(stream)
+    if not isinstance(value, dict):
+        raise ValueError("shared configuration must be an object")
+    return value
+
+
+def existing_profile(path):
+    value = owned_json(path)
+    if (
+        type(value.get("schema_version")) is not int
+        or value["schema_version"] != 1
+        or value.get("source") != SOURCE
+    ):
+        raise ValueError("existing shared profile belongs to another source or schema")
+    argv = value.get("argv")
+    if (
+        not isinstance(argv, list)
+        or not argv
+        or not all(isinstance(arg, str) for arg in argv)
+    ):
+        raise ValueError("existing shared profile has no valid launch argv")
+    for key in ("tmux_bin", "tg_ctl_bin"):
+        if not isinstance(value.get(key), str) or not Path(value[key]).is_absolute():
+            raise ValueError("existing shared profile must pin native executable paths")
+    if not Path(argv[0]).is_absolute():
+        raise ValueError("existing shared profile must pin its launcher path")
+    return value
+
+
+def configured_paths(existing=None):
+    paths = commands()
+    if existing is not None and existing.exists():
+        value = existing_profile(existing)
+        paths.update(
+            {
+                "omp": value["argv"][0],
+                "tmux": value["tmux_bin"],
+                "tg-ctl": value["tg_ctl_bin"],
+            }
+        )
+    return paths
+
+
+def string_list(value):
+    return isinstance(value, list) and all(
+        isinstance(item, str) and item for item in value
+    )
+
+
+def plain_absolute_path(value):
+    return (
+        isinstance(value, str)
+        and Path(value).is_absolute()
+        and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+    )
+
+
+def validate_protocol(contract):
+    if (
+        not isinstance(contract, dict)
+        or type(contract.get("protocol_version")) is not int
+        or contract["protocol_version"] != 1
+        or not string_list(contract.get("commands"))
+        or not {"publish", "watch", "watch-ack", "status"} <= set(contract["commands"])
+    ):
+        raise ValueError("shared subscription protocol v1 is required")
+
+
+def validate_native(native):
+    if not isinstance(native, dict) or native.get("source") != SOURCE:
+        raise ValueError("native read-only watch-info source is invalid")
+    for key in ("authority_id", "revision"):
+        value = native.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError("native read-only watch-info identity is invalid")
+    paths = native.get("watch_paths")
+    if (
+        not isinstance(paths, list)
+        or not paths
+        or not all(map(plain_absolute_path, paths))
+    ):
+        raise ValueError("native read-only watch-info paths are invalid")
+    rows = native.get("subscribers")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("native read-only watch-info subscribers are invalid")
+    if not string_list(native.get("selected_subscriber_ids")):
+        raise ValueError("native read-only watch-info selection is invalid")
+
+
+def preflight(runner=subprocess.run, existing=None):
+    if not sys.platform.startswith("linux"):
+        raise ValueError(
+            "shared service repair requires Linux systemd; other platforms are unchanged"
+        )
+    paths = configured_paths(existing)
+    missing = [
+        name
+        for name, path in paths.items()
+        if not Path(path).is_file() or not os.access(path, os.X_OK)
+    ]
+    if missing:
+        raise ValueError("missing reviewed dependencies: " + ", ".join(missing))
+    result = runner(
+        [paths["agent-sub"], "protocol"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if result.returncode or len(result.stdout) > 65536:
+        raise ValueError("shared subscription protocol is unavailable")
+    contract = json.loads(result.stdout)
+    validate_protocol(contract)
+    result = runner(
+        [paths["tg-ctl"], "alert", "watch-info", "--source", SOURCE, "--json"],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    if result.returncode or len(result.stdout) > 131072:
+        raise ValueError("reviewed native subscription authority is unavailable")
+    native = json.loads(result.stdout)
+    validate_native(native)
+    return paths
+
+
+def environment(paths):
+    values = {
+        "SERVICE_FAILOVER_AGENT_SUB": paths["agent-sub"],
+        "SERVICE_FAILOVER_STATE": str(state_root()),
+    }
+    lines = [
+        "# service-failover: exact reviewed subscription executable and durable state"
+    ]
+    for key, value in values.items():
+        if any(char in value for char in "\n\r\0"):
+            raise ValueError("environment path contains a control character")
+        lines.append(key + "=" + json.dumps(value, ensure_ascii=False))
+    return "\n".join(lines) + "\n"
+
+
+def render_unit(source, bin_dir, config_dir):
+    if any(char in str(bin_dir) for char in ('"', "\\")):
+        raise ValueError(
+            "systemd executable paths cannot contain quotes or backslashes"
+        )
+    values = {}
+    for key, path in (
+        ("BIN", bin_dir),
+        ("CONFIG", config_dir),
+        ("STATE", state_root()),
+    ):
+        value = str(path)
+        if not plain_absolute_path(value):
+            raise ValueError("unit locations must be absolute plain paths")
+        values[key] = value.replace("%", "%%")
+    lines = []
+    for line in source.read_text().splitlines(keepends=True):
+        for key, value in values.items():
+            if line.startswith("ExecStart="):
+                value = value.replace("\\", "\\\\").replace('"', '\\"')
+            line = line.replace("@" + key + "@", value)
+        lines.append(line)
+    return "".join(lines)
+
+
+def install_file(source, destination, mode):
+    """Replace a complete inode before capturing the legacy process cutoff."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".service-failover-", dir=destination.parent)
+    try:
+        with os.fdopen(fd, "wb") as output, source.open("rb") as content:
+            shutil.copyfileobj(content, output)
+            os.fchmod(output.fileno(), mode)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(name, destination)
+        directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name)
+
+
+def state_root():
+    return Path(
+        os.environ.get(
+            "SERVICE_FAILOVER_STATE",
+            str(
+                Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+                / SOURCE
+            ),
+        )
+    )
+
+
+def migration(phase, **extra):
+    root = state_root() / "subscriptions"
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError("migration directory must be owned and regular")
+    os.chmod(root, 0o700)
+    fd, name = tempfile.mkstemp(prefix=".migration-", dir=root)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(
+                {
+                    "schema_version": 1,
+                    "source": SOURCE,
+                    "cutover_generation": CUTOVER_GENERATION,
+                    "phase": phase,
+                    "recorded_at": time.time(),
+                    **extra,
+                },
+                stream,
+            )
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, root / "migration.json")
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name)
+
+
+def process_start(pid):
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+    except FileNotFoundError:
+        return None
+
+
+def validate_ready(value):
+    if (
+        not isinstance(value, dict)
+        or type(value.get("protocol_version")) is not int
+        or value["protocol_version"] != 1
+        or type(value.get("pid")) is not int
+        or value["pid"] < 1
+    ):
+        raise ValueError("watch readiness has no exact protocol or process identity")
+    for key in ("authority_id", "revision", "process_start"):
+        if not isinstance(value.get(key), str) or not value[key]:
+            raise ValueError("watch readiness identity is incomplete")
+    if not value["process_start"].isdecimal():
+        raise ValueError("watch readiness start ticks are invalid")
+    timestamp = value.get("recorded_at")
+    if (
+        type(timestamp) not in (int, float)
+        or not math.isfinite(timestamp)
+        or timestamp <= 0
+    ):
+        raise ValueError("watch readiness timestamp is invalid")
+
+
+def ready_receipt(runner=subprocess.run):
+    value = owned_json(state_root() / "subscriptions/watch-ready.json")
+    validate_ready(value)
+    pid = value["pid"]
+    fd = os.pidfd_open(pid, 0)
+    try:
+        if (
+            str(process_start(pid)) != value["process_start"]
+            or select.select([fd], [], [], 0)[0]
+        ):
+            raise ValueError("watch readiness belongs to another process incarnation")
+        result = runner(
+            [
+                "systemctl",
+                "--user",
+                "show",
+                "-p",
+                "MainPID",
+                "-p",
+                "ActiveState",
+                WATCH_UNIT,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        props = dict(
+            line.split("=", 1) for line in result.stdout.splitlines() if "=" in line
+        )
+        if (
+            result.returncode
+            or props.get("MainPID") != str(pid)
+            or props.get("ActiveState") != "active"
+        ):
+            raise ValueError(
+                "watch readiness does not match the active systemd MainPID"
+            )
+        if (
+            select.select([fd], [], [], 0)[0]
+            or str(process_start(pid)) != value["process_start"]
+        ):
+            raise ValueError("watch process exited before readiness verification")
+        return value
+    finally:
+        os.close(fd)
+
+
+def complete_cutover():
+    migration("complete", watch=ready_receipt())
+
+
+def completed_cutover():
+    """Recognize a historical successful cutover, independent of old watcher lifetime."""
+    try:
+        value = owned_json(state_root() / "subscriptions/migration.json")
+        if (
+            type(value.get("schema_version")) is not int
+            or value["schema_version"] != 1
+            or value.get("source") != SOURCE
+            or value.get("cutover_generation") != CUTOVER_GENERATION
+            or value.get("phase") != "complete"
+        ):
+            return False
+        timestamp = value.get("recorded_at")
+        if (
+            type(timestamp) not in (int, float)
+            or not math.isfinite(timestamp)
+            or timestamp <= 0
+        ):
+            return False
+        validate_ready(value.get("watch"))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def require_completed_cutover():
+    if not completed_cutover():
+        raise ValueError(
+            "shared subscription cutover has no completed source/generation proof"
+        )
+
+
+def watch_changes(directory):
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "cannot watch subscription readiness")
+    if libc.inotify_add_watch(fd, os.fsencode(directory), 0x00000188 | 0x00000400) < 0:
+        os.close(fd)
+        raise OSError(ctypes.get_errno(), "cannot watch subscription directory")
+    return fd
+
+
+def wait_ready(timeout=45):
+    """One installation deadline, awakened by readiness writes rather than a health scan."""
+    directory = state_root() / "subscriptions"
+    fd = watch_changes(directory)
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                return ready_receipt()
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+                    raise ValueError(
+                        "shared watch did not become ready; migration stays fenced"
+                    ) from None
+                os.read(fd, 65536)
+    finally:
+        os.close(fd)
+
+
+def legacy_units(runner):
+    result = runner(
+        [
+            "systemctl",
+            "--user",
+            "list-units",
+            "--type=service",
+            "--state=active,activating,deactivating",
+            "--plain",
+            "--no-legend",
+            "service-failover-repair@*.service",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if result.returncode or len(result.stdout) > 131072:
+        raise ValueError("cannot verify existing repair instances")
+    units = [line.split()[0] for line in result.stdout.splitlines() if line.strip()]
+    if len(units) > 128 or any(
+        not re.fullmatch(r"service-failover-repair@[A-Za-z0-9:_.@\\-]+\.service", unit)
+        for unit in units
+    ):
+        raise ValueError("unexpected repair-instance inventory")
+    return units
+
+
+def legacy_descriptor(unit, script, before_ticks, runner):
+    result = runner(
+        ["systemctl", "--user", "show", "-p", "MainPID", "--value", unit],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    text = result.stdout.strip()
+    if result.returncode or not text.isdigit():
+        raise ValueError("cannot verify repair-instance PID")
+    pid = int(text)
+    if pid == 0:
+        return None
+    started = process_start(pid)
+    if started is None or started > before_ticks:
+        return None
+    try:
+        fd = os.pidfd_open(pid, 0)
+    except ProcessLookupError:
+        return None
+    try:
+        argv = legacy_argv(pid, fd)
+        if argv is None or process_start(pid) != started:
+            return None
+        if str(script) not in argv:
+            raise ValueError("repair-instance executable identity is unverified")
+        accepted, fd = fd, None
+        return accepted
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def legacy_argv(pid, fd):
+    """An acquired pidfd proves exit even while procfs disappears or goes empty."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()[:65536]
+    except OSError:
+        if select.select([fd], [], [], 0)[0]:
+            return None
+        raise
+    if select.select([fd], [], [], 0)[0]:
+        return None
+    return raw.decode().rstrip("\0").split("\0")
+
+
+def drain_descriptors(descriptors, timeout):
+    deadline = time.monotonic() + timeout
+    while descriptors:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError(
+                "pre-cutover repair instances still run; migration stays fenced"
+            )
+        readable, _, _ = select.select(descriptors, [], [], remaining)
+        if not readable:
+            raise ValueError(
+                "pre-cutover repair instances still run; migration stays fenced"
+            )
+        for fd in readable:
+            descriptors.remove(fd)
+            os.close(fd)
+
+
+def wait_legacy(script, before_ticks, *, timeout=250, runner=subprocess.run):
+    """Wait only for pre-cutover repair instances, with exact PID incarnation."""
+    descriptors = []
+    try:
+        for unit in legacy_units(runner):
+            fd = legacy_descriptor(unit, script, before_ticks, runner)
+            if fd is not None:
+                descriptors.append(fd)
+        drain_descriptors(descriptors, timeout)
+    finally:
+        for fd in descriptors:
+            os.close(fd)
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    generate = sub.add_parser("profile")
+    generate.add_argument("--brief", type=Path, required=True)
+    generate.add_argument("--paths", type=Path)
+    check = sub.add_parser("preflight")
+    check.add_argument("--existing", type=Path)
+    check.add_argument("--json", action="store_true")
+    env = sub.add_parser("environment")
+    env.add_argument("--paths", type=Path, required=True)
+    unit = sub.add_parser("unit")
+    unit.add_argument("--source", type=Path, required=True)
+    unit.add_argument("--bin-dir", type=Path, required=True)
+    unit.add_argument("--config-dir", type=Path, required=True)
+    install = sub.add_parser("install-file")
+    install.add_argument("--source", type=Path, required=True)
+    install.add_argument("--destination", type=Path, required=True)
+    install.add_argument("--mode", type=lambda value: int(value, 8), required=True)
+    sub.add_parser("ready")
+    ready = sub.add_parser("wait-ready")
+    ready.add_argument("--timeout", type=float, default=45)
+    sub.add_parser("begin-cutover")
+    sub.add_parser("complete-cutover")
+    sub.add_parser("migration-complete")
+    sub.add_parser("cutover-ticks")
+    wait = sub.add_parser("wait-legacy")
+    wait.add_argument("--script", type=Path, required=True)
+    wait.add_argument("--before-ticks", type=int, required=True)
+    return parser.parse_args()
+
+
+def print_profile(args):
+    paths = json.loads(args.paths.read_text()) if args.paths else None
+    print(json.dumps(profile(args.brief, paths), indent=2))
+
+
+def run_preflight(args):
+    paths = preflight(existing=args.existing)
+    if args.json:
+        print(json.dumps(paths))
+
+
+def cutover_ticks():
+    return int(
+        float(Path("/proc/uptime").read_text().split()[0]) * os.sysconf("SC_CLK_TCK")
+    )
+
+
+def perform(args):
+    actions = {
+        "profile": lambda: print_profile(args),
+        "preflight": lambda: run_preflight(args),
+        "environment": lambda: print(
+            environment(json.loads(args.paths.read_text())), end=""
+        ),
+        "unit": lambda: print(
+            render_unit(args.source, args.bin_dir, args.config_dir), end=""
+        ),
+        "ready": ready_receipt,
+        "wait-ready": lambda: wait_ready(args.timeout),
+        "complete-cutover": complete_cutover,
+        "migration-complete": require_completed_cutover,
+        "cutover-ticks": lambda: print(cutover_ticks()),
+        "install-file": lambda: install_file(args.source, args.destination, args.mode),
+        "wait-legacy": lambda: wait_legacy(args.script, args.before_ticks),
+        "begin-cutover": lambda: migration("pending"),
+    }
+    actions[args.command]()
+
+
+def main():
+    args = arguments()
+    try:
+        perform(args)
+        return 0
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print("service-failover-profile: " + str(error), file=sys.stderr)
+        return 10
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

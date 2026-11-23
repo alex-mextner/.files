@@ -1,0 +1,17 @@
+[Unit]
+Description=service-failover: shared repair subscription events
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=:"@BIN@/service-failover-subscriptions" watch
+EnvironmentFile=@CONFIG@/subscriptions.env
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+Restart=on-failure
+RestartMode=normal
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

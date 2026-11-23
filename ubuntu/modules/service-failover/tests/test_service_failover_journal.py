@@ -645,23 +645,25 @@ class JournalTest(Base):
     def test_the_brief_tells_the_agent_the_exact_command_for_the_journal(self):
         self.set_state()
         self.repair("foo.service")
-        self.assertIn("(`journalctl --user -u foo.service -n 200`)", (self.stub / "brief-sent").read_text())
+        self.assertIn("Read-only journal query: journalctl --user -u foo.service -n 200", (self.stub / "brief-sent").read_text())
         self.repair("odroidn2:system:bar.service")
-        self.assertIn("(`ssh odroidn2 'journalctl -u bar.service -n 200'`)", (self.stub / "brief-sent").read_text())
+        self.assertIn("Read-only journal query: ssh odroidn2 'journalctl -u bar.service -n 200'", (self.stub / "brief-sent").read_text())
         self.set_state()
         self.repair("systemd-fsck@dev-disk-by\\x2duuid-1.service")
-        self.assertIn("-u systemd-fsck@dev-disk-by\\\\x2duuid-1.service -n 200`)", (self.stub / "brief-sent").read_text())
+        self.assertIn("-u systemd-fsck@dev-disk-by\\\\x2duuid-1.service -n 200\n", (self.stub / "brief-sent").read_text())
 
-    def test_when_python3_or_the_helper_is_missing_the_brief_says_so_and_holds_no_journal_text(self):
+    def test_when_the_journal_parser_cannot_run_the_brief_contains_no_journal_text(self):
         journal = f"2026-11-11T01:00:00+01:00 pc foo[1]: password={PASSWORD_VALUE} ECONNREFUSED\n"
         placeholder = "(no journal summary: no entries of this boot, or the helper is missing)"
         with tempfile.TemporaryDirectory() as alone:
             shim = Path(alone) / "python3"
-            # only the helper's invocation (python3 -I) fails: the journalctl stub needs python3 as well
-            shim.write_text(f'#!/bin/bash\n[ "$1" = -I ] && exit 127\nexec {shutil.which("python3")} "$@"\n')
+            # Isolate journal parsing failure. The new domain adapter also needs
+            # Python; its absence must stop first aid rather than lose evidence.
+            shim.write_text(f'#!/bin/bash\n[ "$1" = -I ] && [ "${{2##*/}}" = service-failover-journal ] && exit 127\nexec {shutil.which("python3")} "$@"\n')
             shim.chmod(0o755)
             copy = Path(alone) / "service-failover-repair"       # alone in its directory: the helper is not next to it
             shutil.copy(REPAIR, copy)
+            shutil.copy(REPAIR.parent / "service-failover-subscriptions", Path(alone) / "service-failover-subscriptions")
             shutil.copy(NOTIFY_JOURNAL, Path(alone) / NOTIFY_JOURNAL.name)   # (the notifier is: only the helper is missing)
             for label, script, extra in (("python3", REPAIR, {"PATH": f"{alone}:{self.env['PATH']}"}), ("helper", copy, {})):
                 with self.subTest(label):
@@ -679,6 +681,21 @@ class JournalTest(Base):
                     for text in (brief, note):
                         self.assertNotIn(PASSWORD_VALUE, text)
                         self.assertNotIn("ECONNREFUSED", text)
+
+    def test_missing_python_stops_before_first_aid_and_never_copies_journal_text(self):
+        with tempfile.TemporaryDirectory() as alone:
+            shim = Path(alone) / "python3"
+            shim.write_text(f'#!/bin/bash\n[ "$1" = -I ] && exit 127\nexec {shutil.which("python3")} "$@"\n')
+            shim.chmod(0o755)
+            self.set_state()
+            (self.stub / "journal").write_text(f"password={PASSWORD_VALUE} ECONNREFUSED\n")
+            result = self.repair("foo.service", PATH=f"{alone}:{self.env['PATH']}")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(self.publications(), [])
+            self.assertFalse(any(" restart " in call or " reset-failed " in call for call in self.calls()))
+            self.assertFalse((self.stub / "brief-sent").exists())
+            self.assertNotIn(PASSWORD_VALUE, result.stdout + result.stderr)
+            self.assertIn("cannot safely read the pending observation; no first aid attempted", result.stdout)
 
 if __name__ == "__main__":
     unittest.main()

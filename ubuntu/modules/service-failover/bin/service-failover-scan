@@ -10,8 +10,8 @@
 # other word is an ssh host name (BatchMode, no sudo): its user and its system units are scanned, read-only. No file =
 # `local` only. SERVICE_FAILOVER_HOSTS names another file; SERVICE_FAILOVER_MIN_RESTARTS (default 10) the loop size.
 #
-# Each finding becomes `systemctl --user start --no-block service-failover-repair@<instance>.service`; the repair script
-# rate limits itself (one session per unit per 12 hours, 4 per day), so a persistent failure is not re-reported every run.
+# Each finding becomes `systemctl --user start --no-block service-failover-repair@<instance>.service`; deterministic
+# first aid retains its throttle and the shared subscription path deduplicates repair observations.
 # At the end of every run it also delivers the notices the repair script could not deliver yet (the journal or Telegram
 # was unreachable): `service-failover-repair --flush-notifications`.
 set -uo pipefail
@@ -49,7 +49,7 @@ for host in "${hosts[@]}"; do
       echo "service-failover-scan: $host $scope: scan failed ($(tr -cd '[:print:]' <"$errs" | cut -c1-160))"; status=1; continue
     fi
     while IFS= read -r unit; do
-      case "$unit" in service-failover-*) continue ;; esac
+      case "$unit" in service-failover-*|agent-sub-*) continue ;; esac
       # only a plain unit name is a unit: anything else on stdout is not trusted into a unit instance
       [[ "$unit" =~ ^[A-Za-z0-9:_.@\\-]+\.service$ ]] || continue
       inst=$unit; [ "$host" != local ] && inst="$host:$scope:$unit"
@@ -60,14 +60,11 @@ for host in "${hosts[@]}"; do
     done <<<"$found"
   done
 done
-# A repair that did not finish what it started leaves a recheck file: its first aid cleared the unit's failed state, so the
-# unit may be down without being failed or looping, which the listing above never reports. The run was stopped before it
-# launched a session or told the user (its start deadline), could not query the unit again (the host did not answer), or
-# was deferred by the session lock. Each file is requested again on every scan until a repair run ends having launched a
-# session, told the user that nothing more will be tried, or found the unit healthy: that run deletes the file, while a
-# run that cannot read the unit or is deferred by the lock leaves it, as does a request that is refused or finds the
-# repair already running.
+# Retain the compatibility marker retry only until the shared pending-work path
+# has a verified completed cutover. Mixed remote discovery and notices above/below
+# remain independent of agent lifecycle and are not removed by this migration.
 state=${SERVICE_FAILOVER_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/service-failover}
+if ! python3 -I "$(dirname "$0")/service-failover-subscriptions" migration-complete; then
 for f in "$state"/recheck/*; do
   [ -f "$f" ] || continue
   inst=$(head -n1 "$f")
@@ -77,5 +74,6 @@ for f in "$state"/recheck/*; do
   echo "service-failover-scan: $inst could not be queried after its first aid: looking again, requesting $repair"
   systemctl --user start --no-block "$repair" || status=1
 done
+fi
 "$(dirname "$0")/service-failover-repair" --flush-notifications >/dev/null || status=1
 exit "$status"
