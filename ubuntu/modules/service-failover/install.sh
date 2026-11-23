@@ -3,7 +3,7 @@
 # service stays down, and (optionally) docker autoheal. See README.md for the design.
 #
 #   install.sh [--plan|--check]       user level (never root): drop-ins and units in ~/.config/systemd/user, scripts in
-#                                     ~/.local/bin, scan timer enabled, daemon-reload. Restarts NOTHING.
+#                                     ~/.local/bin, scan timer and shared watcher enabled. Restarts no monitored service.
 #   install.sh --restart-only         the same without the repair stack: only the restart backoff (hosts without omp,
 #                                     such as odroidn2: a PC scans them over ssh)
 #   install.sh --autoheal             also bring up the docker autoheal container (needs docker access)
@@ -76,9 +76,13 @@ unit_dir=${SERVICE_FAILOVER_UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/
 bin_dir=${SERVICE_FAILOVER_BIN_DIR:-$HOME/.local/bin}
 cfg_dir=${SERVICE_FAILOVER_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/service-failover}
 etc_dir=${SERVICE_FAILOVER_ETC_DIR:-/etc/systemd/system}
-launcher=$HOME/.agents/skills/rig-detached-omp/rig-detached-omp
+profile_helper=$here/bin/service-failover-profile
+state_dir=${SERVICE_FAILOVER_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/service-failover}
+profile_dir=${XDG_CONFIG_HOME:-$HOME/.config}/agent-tools/subscriptions/profiles
+shared_profile=$profile_dir/service-failover.json
+brief=$cfg_dir/repair-agent.md
 # the repair stack's scripts (service-failover-notify-journal is the repair script's default notifier: journal and tg, no desktop pop-up)
-bins=(service-failover-repair service-failover-scan service-failover-journal service-failover-notify-journal)
+bins=(service-failover-repair service-failover-scan service-failover-journal service-failover-notify-journal service-failover-profile service-failover-subscriptions)
 # The default notifier reaches the owner only through tg (a Bun script), run with the PATH the module's units set (read from
 # the scan unit, so the two cannot drift apart). Found means: tg resolves on that PATH, and so does the interpreter its `#!`
 # line names through env (bun), which is what fails first on a host whose bun is elsewhere.
@@ -91,6 +95,13 @@ tg_found() {
   [ -z "$interp" ] || PATH=$units_path command -v "$interp" >/dev/null
 }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+shared_error=
+if [ "$level" = user ] && [ "$repair" = 1 ]; then
+  if ! "$py" -B "$profile_helper" preflight --existing "$shared_profile" --json >"$tmp/paths.json" 2>"$tmp/shared-error"; then
+    shared_error=$(cat "$tmp/shared-error")
+    if [ "$mode" = install ]; then echo "needs manual: $shared_error; nothing was changed" >&2; exit 10; fi
+  fi
+fi
 # One install at a time (two `ubuntu-tweak apply` runs, or one by hand beside it): what is inspected below is what is changed.
 # The lock path is the same for every caller: XDG_RUNTIME_DIR exists in a login session and not in an ssh one, so a path
 # that followed it would give those two installs two locks. A lock that cannot be created or opened is an error, not a
@@ -142,8 +153,24 @@ else
   for u in "${user_units[@]}"; do want+=("$(restart_dropin "$u")|$unit_dir/$u.d/30-failover-restart.conf|644"); done
   if [ "$repair" = 1 ]; then
     want+=("$here/files/service.d/15-failover-repair.conf|$unit_dir/service.d/15-failover-repair.conf|644")
-    while IFS= read -r rel; do want+=("$here/files/units/$rel|$unit_dir/$rel|644"); done < <(cd "$here/files/units" && find . -type f -printf '%P\n' | sort)
+    while IFS= read -r rel; do
+      mkdir -p "$tmp/units/$(dirname "$rel")"
+      "$py" -B "$profile_helper" unit --source "$here/files/units/$rel" --bin-dir "$bin_dir" --config-dir "$cfg_dir" >"$tmp/units/$rel" || exit 1
+      want+=("$tmp/units/$rel|$unit_dir/$rel|644")
+    done < <(cd "$here/files/units" && find . -type f -printf '%P\n' | sort)
     for s in "${bins[@]}"; do want+=("$here/bin/$s|$bin_dir/$s|755"); done
+    want+=("$here/files/repair-agent.md|$brief|600")
+    if [ -z "$shared_error" ]; then
+      "$py" -B "$profile_helper" environment --paths "$tmp/paths.json" >"$tmp/subscriptions.env" || exit 1
+      want+=("$tmp/subscriptions.env|$cfg_dir/subscriptions.env|600")
+      if [ -e "$shared_profile" ]; then
+        # A validated custom profile is owned by the user; never regenerate it.
+        want+=("$shared_profile|$shared_profile|600")
+      else
+        "$py" -B "$profile_helper" profile --brief "$brief" --paths "$tmp/paths.json" >"$tmp/profile.json" || exit 1
+        want+=("$tmp/profile.json|$shared_profile|600")
+      fi
+    fi
     if [ "${#hosts[@]}" -gt 0 ]; then
       { echo "# written by the service-failover module (option hosts); 'local' is this host's user manager"; echo local; printf '%s\n' "${hosts[@]}"; } >"$tmp/hosts"
       want+=("$tmp/hosts|$cfg_dir/hosts|644")
@@ -170,6 +197,8 @@ find_unowned() { # find_unowned PATH: stale when it sits in a directory the modu
 if [ "$level" = user ]; then
   find_stale "$unit_dir/service.d/15-failover-repair.conf"
   find_stale "$cfg_dir/hosts"
+  find_stale "$cfg_dir/subscriptions.env"
+  find_stale "$brief"
   for rel in $(cd "$here/files/units" && find . -type f -printf '%P\n'); do find_stale "$unit_dir/$rel"; done
   for s in "${bins[@]}"; do find_stale "$bin_dir/$s"; done
   # The module's own units are the module's to declare, so every drop-in of the directories named after them is its
@@ -252,15 +281,37 @@ if [ "$level" = user ] && { [ "$autoheal" = 1 ] || [ "$autoheal_off" = 1 ]; }; t
   case "$ah" in none|ok|stale|foreign) lg_id=$(legacy_autoheal) ;; esac
 fi
 drift=()
+watch_changed=0; pending_changed=0; watch_ready=0; migration_done=0
 for w in "${want[@]}"; do
   IFS='|' read -r src dest m <<<"$w"
   st=$(state_of "$src" "$dest" "$m"); [ -z "$st" ] || drift+=("$st: $dest")
+  if [ -n "$st" ] && [ "$st" != mode ]; then
+    case "$dest" in
+      "$bin_dir/service-failover-subscriptions"|"$cfg_dir/subscriptions.env"|"$unit_dir/service-failover-subscriptions.service"|"$unit_dir/service-failover-subscriptions.service.d/"*) watch_changed=1 ;;
+      "$unit_dir/service-failover-pending.path"|"$unit_dir/service-failover-pending.path.d/"*) pending_changed=1 ;;
+    esac
+  fi
 done
-for f in "${stale[@]}"; do drift+=("stale: $f (not part of what the module installs with these options)"); done
+for f in "${stale[@]}"; do
+  drift+=("stale: $f (not part of what the module installs with these options)")
+  case "$f" in
+    "$unit_dir/service-failover-subscriptions.service.d/"*) watch_changed=1 ;;
+    "$unit_dir/service-failover-pending.path.d/"*) pending_changed=1 ;;
+  esac
+done
 if [ "$level" = user ]; then
   for v in "${leftover_env[@]}"; do drift+=("set: $v in the user manager's environment (a leftover test setting that changes every repair run)"); done
   if [ "$repair" = 1 ]; then
-    [ -x "$launcher" ] || drift+=("missing: $launcher (the sanctioned omp launcher, installed by rig apply; the repair stack cannot start a session without it)")
+    [ "${#leftover_env[@]}" -eq 0 ] || watch_changed=1
+    [ -z "$shared_error" ] || drift+=("unavailable: $shared_error")
+    for shared_unit in service-failover-subscriptions.service service-failover-pending.path; do
+      [ "$(systemctl --user is-enabled "$shared_unit" 2>/dev/null)" = enabled ] || drift+=("not enabled: $shared_unit")
+      [ "$(systemctl --user is-active "$shared_unit" 2>/dev/null)" = active ] || drift+=("not active: $shared_unit")
+    done
+    if "$py" -B "$profile_helper" ready >/dev/null 2>&1; then watch_ready=1
+    else drift+=("not ready: service-failover shared subscription watcher"); fi
+    if "$py" -B "$profile_helper" migration-complete >/dev/null 2>&1; then migration_done=1
+    else drift+=("pending: service-failover shared subscription cutover"); fi
     tg_found || drift+=("missing: $tg_cmd on the units' PATH, or the interpreter it needs (rig installs tg, a Bun script; without it nobody is told of a unit that no repair session is acting on)")
     command -v systemctl >/dev/null && [ "$(systemctl --user is-enabled service-failover-scan.timer 2>/dev/null)" = enabled ] || drift+=("not enabled: service-failover-scan.timer")
     # enabled is not running: a stopped timer (a failed first start, a manual stop) leaves the hosts unwatched
@@ -298,20 +349,37 @@ if [ "$level" = system ] && [ "$(id -u)" -ne 0 ] && [ -z "${SERVICE_FAILOVER_ETC
   echo "needs manual: the system level is root-owned; run once: sudo bash $here/install.sh --system ${sys_units[*]-}" >&2
   exit 10
 fi
+if [ "${#drift[@]}" -eq 0 ]; then
+  echo "ok: service-failover ($level level) is in place"
+  exit 0
+fi
 
 changed=0
+cutover=0
+if [ "$level" = user ] && [ "$repair" = 1 ] && [ "$migration_done" = 0 ]; then
+  command -v flock >/dev/null || { echo "needs manual: flock is required for safe legacy handover; nothing was changed" >&2; exit 10; }
+  # The existing launcher's child holds this exact legacy lock. Keep it across every
+  # file replacement and the verified shared-watch admission; never start two owners.
+  { mkdir -p "$state_dir" && exec 9>"$state_dir/lock"; } || exit 1
+  flock -n 9 || { echo "needs manual: a legacy repair session is still running; nothing was changed" >&2; exit 10; }
+  "$py" -B "$profile_helper" begin-cutover || exit 1
+  cutover=1
+fi
 for w in "${want[@]}"; do
   IFS='|' read -r src dest m <<<"$w"
   st=$(state_of "$src" "$dest" "$m"); [ -n "$st" ] || continue
-  mkdir -p "$(dirname "$dest")" && install -m "$m" "$src" "$dest" || { echo "cannot write $dest" >&2; exit 1; }
+  "$py" -B "$profile_helper" install-file --source "$src" --destination "$dest" --mode "$m" || { echo "cannot write $dest" >&2; exit 1; }
   echo "installed: $dest"; [ "$st" = mode ] || changed=1
 done
 
 # The timer is disabled BEFORE its unit file is removed: once the file is gone systemd no longer reports it as enabled.
 rc=0
-if [ "$level" = user ] && [ "$repair" = 0 ] && command -v systemctl >/dev/null \
-   && [ "$(systemctl --user is-enabled service-failover-scan.timer 2>/dev/null)" = enabled ]; then
-  systemctl --user disable --now service-failover-scan.timer >/dev/null && echo "disabled: service-failover-scan.timer" || rc=1
+if [ "$level" = user ] && [ "$repair" = 0 ] && command -v systemctl >/dev/null; then
+  for old_unit in service-failover-scan.timer service-failover-pending.path service-failover-subscriptions.service service-failover-pending.service; do
+    if [ "$(systemctl --user is-enabled "$old_unit" 2>/dev/null)" = enabled ] || [ "$(systemctl --user is-active "$old_unit" 2>/dev/null)" = active ]; then
+      systemctl --user disable --now "$old_unit" >/dev/null && echo "disabled: $old_unit" || rc=1
+    fi
+  done
 fi
 for f in "${stale[@]}"; do
   rm -f "$f" || { echo "cannot remove $f" >&2; exit 1; }
@@ -332,12 +400,46 @@ fi
 systemctl --user daemon-reload || { echo "daemon-reload failed" >&2; exit 1; }
 for v in "${leftover_env[@]}"; do systemctl --user unset-environment "$v" && echo "unset: $v (user manager environment)" || rc=1; done
 if [ "$repair" = 1 ]; then
+  # Discovery and existing notice flushing do not depend on subscription readiness.
   if [ "$(systemctl --user is-enabled service-failover-scan.timer 2>/dev/null)" != enabled ]; then
     systemctl --user enable --now service-failover-scan.timer >/dev/null && echo "enabled: service-failover-scan.timer" || rc=1
   elif [ "$(systemctl --user is-active service-failover-scan.timer 2>/dev/null)" != active ]; then
     systemctl --user start service-failover-scan.timer && echo "started: service-failover-scan.timer" || rc=1
   fi
-  if [ ! -x "$launcher" ]; then echo "needs manual: $launcher is missing (rig apply installs the rig-detached-omp skill); the repair stack is in place but cannot start a session" >&2; rc=10; fi
+  if [ "$cutover" = 1 ]; then
+    # Capture only after the old script inode has been atomically replaced. An old
+    # process started during installation must still be drained before releasing fd9.
+    before_ticks=$("$py" -B "$profile_helper" cutover-ticks) || exit 1
+    "$py" -B "$profile_helper" wait-legacy --script "$bin_dir/service-failover-repair" --before-ticks "$before_ticks" || exit 10
+  fi
+  if [ "$(systemctl --user is-enabled service-failover-subscriptions.service 2>/dev/null)" != enabled ]; then
+    systemctl --user enable service-failover-subscriptions.service >/dev/null || exit 1
+  fi
+  verify_watch=$cutover
+  if [ "$(systemctl --user is-active service-failover-subscriptions.service 2>/dev/null)" != active ]; then
+    systemctl --user start service-failover-subscriptions.service || exit 1
+    verify_watch=1
+  elif [ "$watch_changed" = 1 ] || [ "$watch_ready" = 0 ]; then
+    systemctl --user restart service-failover-subscriptions.service || exit 1
+    verify_watch=1
+  fi
+  if [ "$verify_watch" = 1 ]; then
+    "$py" -B "$profile_helper" wait-ready --timeout "${SERVICE_FAILOVER_READY_TIMEOUT:-45}" || exit 10
+  fi
+  # Do not record a complete cutover until the real pending-work trigger is active.
+  # A failed update after an earlier cutover keeps its historical complete proof.
+  if [ "$(systemctl --user is-enabled service-failover-pending.path 2>/dev/null)" != enabled ]; then
+    systemctl --user enable --now service-failover-pending.path >/dev/null || exit 1
+  elif [ "$(systemctl --user is-active service-failover-pending.path 2>/dev/null)" != active ]; then
+    systemctl --user start service-failover-pending.path || exit 1
+  elif [ "$pending_changed" = 1 ]; then
+    systemctl --user restart service-failover-pending.path || exit 1
+  fi
+  [ "$(systemctl --user is-active service-failover-pending.path 2>/dev/null)" = active ] || exit 1
+  if [ "$cutover" = 1 ]; then
+    "$py" -B "$profile_helper" complete-cutover || exit 10
+    exec 9>&-
+  fi
   if ! tg_found; then echo "needs manual: $tg_cmd, or the interpreter it needs, is not on the units' PATH (rig installs tg, a Bun script); the repair stack is in place but cannot tell you of a unit that no repair session is acting on" >&2; rc=10; fi
 fi
 if [ "$autoheal" = 1 ]; then

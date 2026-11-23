@@ -1,0 +1,925 @@
+#!/usr/bin/env python3
+"""service-failover domain outbox; agent-sub owns all agent lifecycle and delivery.
+
+This program never launches, finds, kills or polls an agent. systemd .path wakes
+drain for concrete unpublished observations, unresolved losses and first-aid
+markers. watch consumes the shared event stream. Empty queues cause no probes.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+SOURCE = "service-failover"
+EVENT_LIMIT = 32768
+QUEUE_LIMIT = 1024
+INSTANCE = re.compile(r"[A-Za-z0-9:_.@\\-]{1,512}\.service\Z")
+REMOTE = re.compile(r"([A-Za-z0-9._][A-Za-z0-9._-]*):(user|system):(.+)\Z")
+HASH = re.compile(r"[0-9a-f]{64}\Z")
+TERMINAL = {"delivered", "recorded"}
+STATUSES = TERMINAL | {"pending", "launched"}
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=False).encode()).hexdigest()
+
+
+def parse_instance(instance):
+    if not isinstance(instance, str) or not INSTANCE.fullmatch(instance) or instance.startswith("-"):
+        raise ValueError("invalid systemd instance")
+    match = REMOTE.fullmatch(instance)
+    return match.groups() if match else ("local", "user", instance)
+
+
+def valid_receipt(receipt, event):
+    return (isinstance(receipt, dict) and type(receipt.get("protocol_version")) is int
+            and receipt["protocol_version"] == 1
+            and receipt.get("source") == SOURCE and receipt.get("durable") is True
+            and receipt.get("event_id") == event["event_id"]
+            and receipt.get("status") in STATUSES
+            and isinstance(receipt.get("digest"), str)
+            and HASH.fullmatch(receipt["digest"]) is not None)
+
+
+def atomic_json(path, value):
+    data = (json.dumps(value, sort_keys=True, ensure_ascii=False) + "\n").encode()
+    atomic_bytes(path, data)
+
+
+def atomic_bytes(path, data):
+    if len(data) > 2 * 1024 * 1024:
+        raise ValueError("domain state exceeds bounded size")
+    fd, temporary = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        sync_directory(path.parent)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def read_owned(path, limit=2 * 1024 * 1024):
+    return read_owned_snapshot(path, limit)[0]
+
+
+def read_owned_snapshot(path, limit=2 * 1024 * 1024):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError("domain input must be an owned regular file")
+        raw = stream.read(limit + 1)
+        if len(raw) > limit:
+            raise ValueError("domain input exceeds bounded size")
+        identity = digest([info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size])
+        return raw.decode("utf-8"), identity
+
+
+def read_record(path):
+    try:
+        return json.loads(read_owned(path))
+    except FileNotFoundError:
+        return None
+
+
+def state_root():
+    return Path(os.environ.get("SERVICE_FAILOVER_STATE", str(
+        Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / SOURCE)))
+
+
+def migration_complete(root, *, missing=False):
+    try:
+        value = json.loads(read_owned(root / "subscriptions/migration.json"))
+    except FileNotFoundError:
+        return missing
+    except (OSError, ValueError):
+        return False
+    return (isinstance(value, dict) and type(value.get("schema_version")) is int
+            and value["schema_version"] == 1 and value.get("phase") == "complete")
+
+
+def recheck_path(root, key):
+    if not re.fullmatch(r"[A-Za-z0-9@_.-]{1,600}", key) or key.startswith("."):
+        raise ValueError("invalid recheck marker identity")
+    directory = root / "recheck"
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError("recheck directory must be owned and regular")
+    os.chmod(directory, 0o700)
+    sync_directory(directory.parent)
+    return directory / key
+
+
+def write_recheck(root, key, instance, invocation):
+    parse_instance(instance)
+    if not re.fullmatch(r"[A-Za-z0-9._:/@+-]{0,200}", invocation):
+        raise ValueError("invalid recheck invocation")
+    path = recheck_path(root, key)
+    with Store(root / "subscriptions").transaction():
+        atomic_bytes(path, f"{instance}\n{invocation}\n".encode())
+        return read_owned_snapshot(path, 4096)[1]
+
+
+def read_recheck(root, key):
+    path = recheck_path(root, key)
+    with Store(root / "subscriptions").transaction():
+        try:
+            raw, token = read_owned_snapshot(path, 4096)
+        except FileNotFoundError:
+            return None
+        return raw + ("" if raw.endswith("\n") else "\n") + token
+
+
+def clear_recheck(root, key, token):
+    if not isinstance(token, str) or not HASH.fullmatch(token):
+        raise ValueError("invalid recheck cleanup identity")
+    path = recheck_path(root, key)
+    store = Store(root / "subscriptions")
+    with store.transaction():
+        try:
+            current = read_owned_snapshot(path, 4096)[1]
+        except FileNotFoundError:
+            return False
+        if current != token:
+            return False
+        store.drop_locked(path)
+        return True
+
+
+class Store:
+    def __init__(self, root):
+        self.root = Path(root)
+        for path in (self.root, self.root / "outbox", self.root / "losses", self.root / "handled-losses"):
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+                raise ValueError("domain state directory must be owned and regular")
+            os.chmod(path, 0o700)
+        self.state_path = self.root / "state.json"
+        sync_directory(self.root.parent)
+
+    @contextlib.contextmanager
+    def transaction(self):
+        fd = os.open(self.root / "state.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                raise ValueError("invalid domain transaction lock")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            state = json.loads(read_owned(self.state_path)) if self.state_path.exists() else {
+                "schema": 1, "incidents": {}, "last_startup": None}
+            if (not isinstance(state, dict) or type(state.get("schema")) is not int
+                    or state["schema"] != 1 or not isinstance(state.get("incidents"), dict)):
+                raise ValueError("unsupported or invalid domain state")
+            original = json.dumps(state, sort_keys=True)
+            yield state
+            if json.dumps(state, sort_keys=True) != original:
+                atomic_json(self.state_path, state)
+        finally:
+            os.close(fd)
+
+    def pending(self):
+        return sorted((self.root / "outbox").glob("*.json"))
+
+    def records(self):
+        return [(path, record) for path in self.pending() if (record := read_record(path)) is not None]
+
+    def losses(self):
+        return sorted((self.root / "losses").glob("*.json"))
+
+    def open_incidents(self):
+        with self.transaction() as state:
+            return [dict(value) for value in state["incidents"].values() if value["phase"] != "recovered"]
+
+    def event_path(self, event_id):
+        return self.root / "outbox" / (digest(event_id) + ".json")
+
+    def loss_path(self, event_id, *, handled=False):
+        return self.root / ("handled-losses" if handled else "losses") / (digest(event_id) + ".json")
+
+    def enqueue(self, record):
+        path = self.event_path(record["envelope"]["event_id"])
+        if path.exists():
+            if json.loads(read_owned(path)) != record:
+                raise ValueError("immutable domain event conflict")
+            return path
+        if len(self.pending()) >= QUEUE_LIMIT:
+            raise ValueError("unpublished domain queue is full; retaining previous work")
+        atomic_json(path, record)
+        return path
+
+    def drop(self, path):
+        with self.transaction():
+            self.drop_locked(path)
+
+    def drop_locked(self, path):
+        path.unlink(missing_ok=True)
+        sync_directory(path.parent)
+
+
+def clean_status(props):
+    status = props.get("ExecMainStatus", "")
+    code = props.get("ExecMainCode", "")
+    return (status in ("", "0") or (code == "2" and status in {"1", "2", "13", "15"})
+            or (code == "1" and status in props.get("SuccessExitStatus", "").split()))
+
+
+def declares_final(props):
+    code, status = props.get("ExecMainCode"), props.get("ExecMainStatus", "")
+    tokens = props.get("RestartPreventExitStatus", "").split()
+    if code == "1":
+        return status in tokens
+    if code not in ("2", "3") or not status.isdigit():
+        return False
+    number = int(status)
+    for token in tokens:
+        if token.isdigit():
+            continue
+        name = token.removeprefix("SIG")
+        if name.startswith(("RTMIN", "RTMAX")):
+            match = re.fullmatch(r"(RTMIN|RTMAX)([+-]\d+)?", name)
+            expected = (getattr(signal, "SIG" + match[1], -999) + int(match[2] or "0")) if match else -999
+        else:
+            expected = getattr(signal, "SIG" + name, -999)
+        if number == expected:
+            return True
+    return False
+
+
+def excluded_unit(props, unit):
+    fragment = props.get("FragmentPath", "")
+    return (unit.startswith(("service-failover-", "agent-sub-")) or props.get("Transient") == "yes"
+            or "@autostart.service" in unit or declares_final(props)
+            or ("/generator" in fragment and "autostart" in fragment))
+
+
+def inactive_observation(props, invocation):
+    if props.get("Result") == "success":
+        if not clean_status(props):
+            return "open"
+        current = props.get("InvocationID", "")
+        return "recovered" if not invocation or (current and current != invocation) else "open"
+    # A stopped failed invocation retains its non-success result. A planned
+    # successful stop is handled above; do not invent a fresh launch here.
+    return "open" if props.get("Result") not in ("", "success") else "unknown"
+
+
+def classify(props, invocation, unit, minimum):
+    active, sub = props.get("ActiveState"), props.get("SubState")
+    if active not in {"active", "inactive", "failed", "activating", "deactivating", "reloading"} or not sub:
+        return "unknown"
+    if excluded_unit(props, unit):
+        return "excluded"
+    if active == "active":
+        return "recovered" if sub in {"running", "exited", "waiting"} else "unknown"
+    if active == "failed":
+        return "open"
+    if active == "inactive":
+        return inactive_observation(props, invocation)
+    if active == "activating" and sub.startswith("auto-restart"):
+        count = props.get("NRestarts", "")
+        return "open" if count.isdigit() and int(count) >= minimum else "unknown"
+    return "unknown"
+
+
+class Backend:
+    def __init__(self):
+        self.command = os.environ.get("SERVICE_FAILOVER_AGENT_SUB", "agent-sub")
+        self.probe_timeout = min(max(float(os.environ.get("SERVICE_FAILOVER_PROBE_S", "30")), 1), 60)
+        self.minimum = int(os.environ.get("SERVICE_FAILOVER_MIN_RESTARTS", "10"))
+
+    def call(self, command, *args, timeout=40):
+        result = subprocess.run([self.command, command, "--source", SOURCE,
+                                 "--launch-profile", SOURCE, *args],
+                                capture_output=True, text=True, timeout=timeout, check=False)
+        if result.returncode or len(result.stdout.encode()) > 131072:
+            return None
+        value = json.loads(result.stdout)
+        return value if (isinstance(value, dict) and type(value.get("protocol_version")) is int
+                         and value["protocol_version"] == 1) else None
+
+    def publish(self, path):
+        if not migration_complete(state_root(), missing=True):
+            return None
+        record = json.loads(read_owned(path))
+        # Native CLI expects the envelope alone; evidence stays off argv.
+        fd, name = tempfile.mkstemp(prefix=".wire-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump(record["envelope"], stream, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            return self.call("publish", "--event-file", name)
+        finally:
+            os.unlink(name)
+
+    def acknowledge(self, event_id):
+        receipt = self.call("watch-ack", "--event-id", event_id)
+        return bool(receipt and receipt.get("status") == "acknowledged"
+                    and receipt.get("event_id") == event_id and receipt.get("source") == SOURCE)
+
+    def probe(self, instance, invocation=""):
+        host, scope, unit = parse_instance(instance)
+        keys = ("ActiveState", "SubState", "Result", "NRestarts", "Transient", "FragmentPath",
+                "InvocationID", "ExecMainCode", "ExecMainStatus", "SuccessExitStatus", "RestartPreventExitStatus")
+        command = ["systemctl", "--user" if scope == "user" else "--no-ask-password",
+                   "show", *[part for key in keys for part in ("-p", key)], unit]
+        if host != "local":
+            command = ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, shlex.join(command)]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True,
+                                    timeout=self.probe_timeout, check=False)
+            if result.returncode or len(result.stdout.encode()) > 65536:
+                return "unknown"
+            props = dict(line.split("=", 1) for line in result.stdout.splitlines()
+                         if "=" in line and line.split("=", 1)[0] in keys)
+            return classify(props, invocation, unit, self.minimum)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return "unknown"
+
+    def repair_active(self, instance):
+        parse_instance(instance)
+        unit = f"service-failover-repair@{instance}.service"
+        status = subprocess.run(["systemctl", "--user", "show", "-p", "ActiveState", "--value", unit],
+                                capture_output=True, text=True, timeout=10, check=False)
+        if status.returncode:
+            return None
+        value = status.stdout.strip()
+        if value in {"active", "activating", "reloading", "deactivating"}:
+            return True
+        return False if value in {"inactive", "failed"} else None
+
+    def request_recheck(self, instance):
+        active = self.repair_active(instance)
+        if active is not False:
+            return active is True
+        unit = f"service-failover-repair@{instance}.service"
+        result = subprocess.run(["systemctl", "--user", "start", "--no-block", unit],
+                                capture_output=True, text=True, timeout=15, check=False)
+        return result.returncode == 0
+
+
+def startup_identity(message):
+    if (message.get("native_state") != "vacant" or message.get("loss_pending") is not False
+            or not isinstance(message.get("authority_id"), str) or not message["authority_id"]
+            or not isinstance(message.get("revision"), str) or not message["revision"]):
+        return None
+    return "startup-" + digest([message["authority_id"], message["revision"]])
+
+
+def lifecycle_notice(message):
+    if (not isinstance(message, dict) or type(message.get("protocol_version")) is not int
+            or message["protocol_version"] != 1 or message.get("source") != SOURCE):
+        return None
+    if message.get("type") == "ready":
+        identity = startup_identity(message)
+        return (identity, False) if identity else None
+    if message.get("type") == "subscriber_lost":
+        identity = message.get("event_id")
+        if isinstance(identity, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", identity):
+            return identity, True
+    return None
+
+
+def resolved(observation):
+    return observation in {"recovered", "excluded"}
+
+
+def resolution_evidence(observation):
+    reason = "excluded from repair" if observation == "excluded" else "recovered"
+    return "Fresh systemd observation: " + reason
+
+
+class Controller:
+    def __init__(self, store, backend):
+        self.store, self.backend = store, backend
+
+    def _restore_pending(self, state, instance=None):
+        """Recover the envelope-before-pointer crash window without new content."""
+        records = [record for _path, record in self.store.records()]
+        records.sort(key=lambda record: (record.get("revision", 0), record["envelope"]["observed_at"]))
+        for record in records:
+            if instance is not None and record["instance"] != instance:
+                continue
+            self._restore_record(state, record)
+
+    def _restore_record(self, state, record):
+        key, event = digest(record["instance"]), record["envelope"]
+        current = state["incidents"].get(key)
+        if current and (current.get("event_id") == event["event_id"]
+                        or record.get("revision", 0) <= current.get("revision", 0)):
+            return
+        phase = record.get("requested_phase") or (
+            "recovered" if event["phase"] == "recovered" else "updated" if event.get("loss_id") else "opened")
+        signature = record.get("signature") or digest([
+            record["invocation"], event["evidence"], phase, event.get("loss_id")])
+        state["incidents"][key] = {
+            "instance": record["instance"], "episode": record["episode"],
+            "invocation": record["invocation"], "evidence": event["evidence"],
+            "phase": phase, "event_id": event["event_id"], "receipt": None,
+            "signature": signature, "revision": record.get("revision", 0),
+            "observed_at": event["observed_at"],
+            "fault_key": record.get("fault_key"),
+        }
+
+    def _episode(self, state, instance, phase):
+        current = state["incidents"].get(digest(instance))
+        revision = current.get("revision", 0) + 1 if current else 1
+        if current and current["phase"] == "recovered" and phase != "recovered":
+            current = None
+        if not current:
+            if phase == "recovered":
+                return None, revision
+            if sum(value["phase"] != "recovered" for value in state["incidents"].values()) >= 256:
+                raise ValueError("too many unresolved service incidents")
+            current = {"instance": instance, "episode": uuid.uuid4().hex, "phase": "opened"}
+        return current, revision
+
+    def _queue(self, state, instance, invocation, evidence, phase="opened", loss_id=None, fault_key=None):
+        host, scope, unit = parse_instance(instance)
+        key = digest(instance)
+        current, revision = self._episode(state, instance, phase)
+        if current is None:
+            return None
+        facts = ["fault", fault_key] if fault_key else [invocation, evidence]
+        signature = digest([*facts, phase, loss_id])
+        if current.get("signature") == signature:
+            # Live probe context may advance during one unchanged crash loop;
+            # the already admitted envelope and its timestamp stay immutable.
+            current.update(invocation=invocation, evidence=evidence)
+            return current
+        event_id = "service-" + digest([instance, current["episode"], revision, signature])
+        actual_phase = "recovered" if phase == "recovered" else ("updated" if current.get("event_id") else "opened")
+        event = {"source": SOURCE, "event_id": event_id, "incident_id": "service-" + key[:24] + "-" + current["episode"],
+                 "kind": "service", "phase": actual_phase,
+                 "observed_at": max(now(), current.get("observed_at", "")),
+                 "launch_if_vacant": phase != "recovered", "host": host, "scope": scope,
+                 "unit": unit, "invocation": invocation, "evidence": evidence}
+        if loss_id:
+            event["loss_id"] = loss_id
+        if len(json.dumps(event, ensure_ascii=False).encode()) > EVENT_LIMIT:
+            raise ValueError("service observation exceeds shared envelope bound")
+        record = {"instance": instance, "invocation": invocation, "episode": current["episode"],
+                  "envelope": event, "signature": signature, "revision": revision,
+                  "requested_phase": phase, "fault_key": fault_key}
+        # Persist the immutable envelope before the pointer to it.
+        self.store.enqueue(record)
+        current = {**current, "invocation": invocation, "evidence": evidence,
+                   "signature": signature, "phase": phase, "event_id": event_id, "receipt": None,
+                   "revision": revision, "observed_at": event["observed_at"], "fault_key": fault_key}
+        state["incidents"][key] = current
+        return current
+
+    def submit(self, instance, invocation, evidence, *, fault_key=None):
+        parse_instance(instance)
+        if not isinstance(evidence, str) or len(evidence) > 7000:
+            raise ValueError("evidence exceeds the 7000-character bound")
+        if not re.fullmatch(r"[A-Za-z0-9._:/@+-]{0,200}", invocation):
+            raise ValueError("invalid systemd invocation")
+        if fault_key is not None and (not isinstance(fault_key, str)
+                                      or not re.fullmatch(r"[A-Za-z0-9:_.+-]{1,256}", fault_key)):
+            raise ValueError("invalid stable failure facts")
+        with self.store.transaction() as state:
+            self._restore_pending(state, instance)
+            current = self._queue(state, instance, invocation, evidence, fault_key=fault_key)
+        if current.get("receipt"):
+            return current["receipt"]
+        return self._publish(self.store.event_path(current["event_id"]))
+
+    def _publish(self, path):
+        record = read_record(path)
+        if record is None:
+            return None
+        try:
+            receipt = self.backend.publish(path)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+        if not valid_receipt(receipt, record["envelope"]):
+            return None
+        with self.store.transaction() as state:
+            current = state["incidents"].get(digest(record["instance"]))
+            if current and current.get("event_id") == record["envelope"]["event_id"]:
+                current["receipt"] = receipt
+        # The acknowledgement must survive before its only durable envelope is
+        # removed. A crash between these writes merely retries the same native ID.
+        with self.store.transaction() as state:
+            self.store.drop_locked(path)
+            self._compact(state)
+        return receipt
+
+    def _compact(self, state):
+        pending_episodes = {record["episode"] for _path, record in self.store.records()}
+        for key, value in list(state["incidents"].items()):
+            if value["phase"] == "recovered" and value["episode"] not in pending_episodes:
+                del state["incidents"][key]
+
+    def receive(self, message):
+        notice = lifecycle_notice(message)
+        if notice is None:
+            return
+        identity, native_ack = notice
+        path = self.store.loss_path(identity)
+        with self.store.transaction() as state:
+            handled = self.store.loss_path(identity, handled=True)
+            if handled.exists():
+                receipt = json.loads(read_owned(handled))
+                if receipt.get("acknowledged") or path.exists():
+                    return
+                atomic_json(path, {"event_id": identity, "native_ack": receipt["native_ack"],
+                                   "targets": {}, "decisions": {}})
+                return
+            if path.exists() or (not native_ack and state.get("last_startup") == identity):
+                return
+            self._restore_pending(state)
+            targets = {value["episode"]: dict(value) for value in state["incidents"].values()
+                       if value["phase"] != "recovered"}
+            if not native_ack and not targets:
+                return
+            atomic_json(path, {"event_id": identity, "native_ack": native_ack,
+                               "targets": targets, "decisions": {}})
+
+    def reconcile_open(self, instances=None):
+        with self.store.transaction() as state:
+            self._restore_pending(state)
+            currents = [dict(value) for value in state["incidents"].values()
+                        if value["phase"] != "recovered"
+                        and (instances is None or value["instance"] in instances)]
+        # A positive fresh observation is required before any old unpublished
+        # fault can wake a worker; unknown observations retain their exact ID.
+        for current in currents:
+            observation = self.backend.probe(current["instance"], current.get("invocation", ""))
+            if resolved(observation):
+                with self.store.transaction() as state:
+                    latest = state["incidents"].get(digest(current["instance"]))
+                    if latest and latest.get("event_id") == current.get("event_id") and latest["phase"] != "recovered":
+                        self._queue(state, latest["instance"], latest.get("invocation", ""),
+                                    resolution_evidence(observation), "recovered")
+
+    def observe(self, instance):
+        """Reconcile one completed deterministic repair, never census healthy units."""
+        parse_instance(instance)
+        self.reconcile_open({instance})
+        for path, record in self.store.records():
+            if record["instance"] == instance and record["envelope"]["phase"] == "recovered":
+                self._publish(path)
+        # The durable outbox owns any ambiguous recovery handoff from here.
+        return not any(value["instance"] == instance for value in self.store.open_incidents())
+
+    def _loss(self, path):
+        try:
+            work = json.loads(read_owned(path))
+        except FileNotFoundError:
+            return True
+        for episode, target in work["targets"].items():
+            if episode in work["decisions"]:
+                continue
+            if self._loss_target(path, episode, target):
+                return True
+        return self._finish_loss(path)
+
+    def _loss_target(self, path, episode, target):
+        observation = self.backend.probe(target["instance"], target.get("invocation", ""))
+        with self.store.transaction() as state:
+            if not path.exists():
+                return True
+            work = json.loads(read_owned(path))
+            if episode in work["decisions"]:
+                return False
+            self._restore_pending(state)
+            latest = state["incidents"].get(digest(target["instance"]))
+            if not latest or latest.get("event_id") != target.get("event_id") or latest["phase"] == "recovered":
+                observation = "superseded"
+            elif observation == "unknown":
+                return False
+            else:
+                phase = "recovered" if resolved(observation) else "updated"
+                self._queue(state, latest["instance"], latest.get("invocation", ""),
+                            latest["evidence"] if phase == "updated" else resolution_evidence(observation),
+                            phase, work["event_id"], fault_key=latest.get("fault_key") if phase == "updated" else None)
+            work["decisions"][episode] = observation
+            atomic_json(path, work)
+        return False
+
+    def _finish_loss(self, path):
+        with self.store.transaction() as state:
+            if not path.exists():
+                return True
+            work = json.loads(read_owned(path))
+            if set(work["targets"]) - set(work["decisions"]):
+                return False
+            handled = self.store.loss_path(work["event_id"], handled=True)
+            if not handled.exists():
+                atomic_json(handled, {"event_id": work["event_id"], "native_ack": work["native_ack"],
+                                      "acknowledged": not work["native_ack"]})
+            if not work["native_ack"]:
+                state["last_startup"] = work["event_id"]
+        # New immutable revisions and the loss decision are on disk before ACK.
+        if work["native_ack"]:
+            try:
+                if not self.backend.acknowledge(work["event_id"]):
+                    return False
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                return False
+        with self.store.transaction():
+            receipt = json.loads(read_owned(handled))
+            if not receipt["acknowledged"]:
+                receipt["acknowledged"] = True
+                atomic_json(handled, receipt)
+            self.store.drop_locked(path)
+        return True
+
+    def drain(self):
+        pending_instances = {record["instance"] for _path, record in self.store.records()}
+        if pending_instances:
+            self.reconcile_open(pending_instances)
+        for path in self.store.losses():
+            self._loss(path)
+        # Fresh recovery reaches shared storage before an older uncertain publish.
+        records = self.store.records()
+        records.sort(key=lambda pair: (pair[1]["envelope"]["phase"] != "recovered",
+                                       pair[1]["envelope"]["observed_at"], pair[1].get("revision", 0)))
+        for path, _record in records[:64]:
+            self._drain_record(path)
+        return not self.store.pending() and not self.store.losses()
+
+    def _drain_record(self, path):
+        record = read_record(path)
+        if record is None:
+            return
+        if record["envelope"]["phase"] != "recovered":
+            # Even if a later episode has already opened, its predecessor's
+            # uncertain delivery must wait for durable recovery supersession.
+            if self._recovery_pending(record["episode"]):
+                return
+            invocation, closed = self._record_context(record)
+            if closed:
+                self._publish(path)
+                return
+            observation = self.backend.probe(record["instance"], invocation)
+            if observation == "unknown":
+                return
+            if resolved(observation):
+                self._queue_recovery(record, observation)
+                # Recovery must reach shared storage before the old fault.
+                if self._recovery_pending(record["episode"]):
+                    return
+        self._publish(path)
+
+    def _record_context(self, record):
+        with self.store.transaction() as state:
+            current = state["incidents"].get(digest(record["instance"]))
+            if current and current["episode"] == record["episode"]:
+                return current.get("invocation", ""), current["phase"] == "recovered"
+        return record.get("invocation", ""), False
+
+    def _queue_recovery(self, record, observation="recovered"):
+        with self.store.transaction() as state:
+            current = state["incidents"].get(digest(record["instance"]))
+            if current and current["episode"] == record["episode"] and current["phase"] != "recovered":
+                self._queue(state, current["instance"], current.get("invocation", ""),
+                            resolution_evidence(observation), "recovered")
+
+    def _recovery_pending(self, episode):
+        records = (record for _path, record in self.store.records())
+        return any(record["episode"] == episode and record["envelope"]["phase"] == "recovered"
+                   for record in records)
+
+    def recheck_markers(self, directory):
+        pending = False
+        if not directory.exists():
+            return True
+        for path in self._visible_markers(directory)[:64]:
+            try:
+                pending |= not self._recheck_marker(path)
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+                pending = True
+        return not pending and not self._visible_markers(directory)
+
+    @staticmethod
+    def _visible_markers(directory):
+        return sorted(path for path in directory.iterdir() if not path.name.startswith("."))
+
+    def _recheck_marker(self, path):
+        with self.store.transaction():
+            raw, token = read_owned_snapshot(path, 4096)
+        lines = raw.splitlines()
+        instance = lines[0]
+        parse_instance(instance)
+        invocation = lines[1] if len(lines) > 1 else ""
+        # First aid may temporarily make the unit look healthy while its
+        # producer still needs the marker. Unknown activity is not absence.
+        if self.backend.repair_active(instance) is not False:
+            return False
+        observation = self.backend.probe(instance, invocation)
+        with self.store.transaction() as state:
+            # The producer can finish or replace its marker during that probe.
+            # Its writes/cleanup use this same lock and exact inode identity.
+            if read_owned_snapshot(path, 4096)[1] != token:
+                return False
+            if self.backend.repair_active(instance) is not False:
+                return False
+            if resolved(observation):
+                current = state["incidents"].get(digest(instance))
+                if current and current["phase"] != "recovered":
+                    self._queue(state, instance, current.get("invocation", ""),
+                                resolution_evidence(observation), "recovered")
+                self.store.drop_locked(path)
+                return True
+            if observation == "open":
+                self.backend.request_recheck(instance)
+        return False
+
+
+class WatchReadiness:
+    """Installer evidence for this bridge process, never agent ownership."""
+
+    def __init__(self, store):
+        self.store = store
+        self.path = store.root / "watch-ready.json"
+        self.pid = os.getpid()
+        self.start = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19]
+
+    def record(self, message):
+        if (not isinstance(message, dict) or type(message.get("protocol_version")) is not int
+                or message["protocol_version"] != 1 or message.get("source") != SOURCE
+                or message.get("type") != "ready"):
+            return False
+        if any(not isinstance(message.get(key), str) or not message[key] for key in ("authority_id", "revision")):
+            return False
+        atomic_json(self.path, {"protocol_version": 1, "pid": self.pid, "process_start": self.start,
+                                "authority_id": message["authority_id"], "revision": message["revision"],
+                                "recorded_at": time.time()})
+        return True
+
+    def clear(self):
+        try:
+            with self.store.transaction():
+                current = json.loads(read_owned(self.path))
+                if current.get("pid") == self.pid and current.get("process_start") == self.start:
+                    self.store.drop_locked(self.path)
+        except FileNotFoundError:
+            pass
+
+
+def stop_watch(_number, _frame):
+    raise SystemExit(0)
+
+
+def close_watch(process):
+    """Reap only this owned child even when readiness cleanup itself fails."""
+    try:
+        if process.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                process.wait(timeout=5)
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+
+
+def watch(controller, backend):
+    readiness = WatchReadiness(controller.store)
+    readiness.clear()
+    process = subprocess.Popen([backend.command, "watch", "--source", SOURCE, "--launch-profile", SOURCE],
+                               stdout=subprocess.PIPE, text=True)
+    previous = signal.signal(signal.SIGTERM, stop_watch)
+    first_ready = True
+    try:
+        while True:
+            line = process.stdout.readline(131073)
+            if not line:
+                return process.wait() or 1
+            if len(line.encode()) > 131072 or not line.endswith("\n"):
+                raise ValueError("invalid shared watch frame")
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if readiness.record(message) and first_ready:
+                first_ready = False
+                # Once per service start, not on delivery/retry wakeups.
+                controller.reconcile_open()
+            controller.receive(message)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        try:
+            readiness.clear()
+        finally:
+            close_watch(process)
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    submit = commands.add_parser("publish")
+    submit.add_argument("--instance", required=True)
+    submit.add_argument("--invocation", default="")
+    submit.add_argument("--evidence-file", type=Path, required=True)
+    submit.add_argument("--fault-key")
+    observe = commands.add_parser("observe")
+    observe.add_argument("--instance", required=True)
+    commands.add_parser("watch")
+    commands.add_parser("drain")
+    commands.add_parser("migration-complete")
+    marker = commands.add_parser("mark-recheck")
+    marker.add_argument("--instance", required=True)
+    marker.add_argument("--invocation", default="")
+    marker.add_argument("--key", required=True)
+    read_marker = commands.add_parser("read-recheck")
+    read_marker.add_argument("--key", required=True)
+    clear_marker = commands.add_parser("clear-recheck")
+    clear_marker.add_argument("--key", required=True)
+    clear_marker.add_argument("--token", required=True)
+    if not sys.platform.startswith("linux"):
+        parser.error("service-failover shared subscriptions require Linux systemd")
+    return parser.parse_args()
+
+
+def marker_command(args, root):
+    if args.command == "migration-complete":
+        return 0 if migration_complete(root) else 1
+    if args.command == "mark-recheck":
+        print(write_recheck(root, args.key, args.instance, args.invocation))
+        return 0
+    if args.command == "read-recheck":
+        value = read_recheck(root, args.key)
+        if value is not None:
+            print(value)
+        return 0
+    if args.command == "clear-recheck":
+        clear_recheck(root, args.key, args.token)
+        return 0
+    return None
+
+
+def runtime_command(args, root):
+    backend = Backend()
+    controller = Controller(Store(root / "subscriptions"), backend)
+    if args.command == "publish":
+        evidence = read_owned(args.evidence_file, 28000)
+        result = controller.submit(args.instance, args.invocation, evidence, fault_key=args.fault_key)
+        print(json.dumps(result or {"status": "pending", "durable": False, "source": SOURCE}))
+        return 0 if result else 75
+    if args.command == "observe":
+        return 0 if controller.observe(args.instance) else 75
+    if args.command == "drain":
+        markers_done = controller.recheck_markers(root / "recheck")
+        done = controller.drain()
+        return 0 if markers_done and done else 75
+    return watch(controller, backend)
+
+
+def main():
+    args = parse_arguments()
+    root = state_root()
+    try:
+        marker_result = marker_command(args, root)
+        return runtime_command(args, root) if marker_result is None else marker_result
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"service-failover-subscriptions: {type(error).__name__}; work retained", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

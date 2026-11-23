@@ -1,7 +1,7 @@
-"""Shared stand-ins of the service-failover tests: stub systemctl/journalctl/ssh/docker/launcher/notifier scripts and Base.
+"""Stand-ins for systemctl/journalctl/ssh/docker/shared broker/notifiers and Base.
 
 Nothing touches the real systemd, the real $HOME or a real omp: every command is a stub on PATH that keeps its state in
-files under a temp dir, and the omp launcher is a stub that only records its arguments.
+files under a temp dir. The real domain bridge calls a stub agent-sub; no agent is started.
 """
 import os
 import re
@@ -45,6 +45,17 @@ case "$1" in
     printf 'ActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\nInvocationID=old\nFragmentPath=%s\nTransient=no\n%s' "$(sed -n 's/^FragmentPath=//p' "$STUB/state")" "$(grep '^Type=' "$STUB/state")" > "$STUB/state.new"
     mv "$STUB/state.new" "$STUB/state" ;;
   restart)
+    if [ -e "$STUB/require-recheck" ]; then
+      python3 - "$SERVICE_FAILOVER_STATE" "$STUB/marker-before-first-aid" <<'PY' || exit 99
+import pathlib,stat,sys
+markers=list((pathlib.Path(sys.argv[1])/'recheck').iterdir())
+assert len(markers)==1 and not markers[0].name.startswith('.pending-')
+assert stat.S_IMODE(markers[0].stat().st_mode)==0o600
+raw=markers[0].read_bytes()
+assert raw==b'foo.service\nold\n'
+pathlib.Path(sys.argv[2]).write_bytes(raw)
+PY
+    fi
     # a refused restart prints $STUB/restart-refused if it has text, else a polkit-style refusal
     [ -e "$STUB/restart-refused" ] && { if [ -s "$STUB/restart-refused" ]; then cat "$STUB/restart-refused" >&2; else echo "Interactive authentication required" >&2; fi; exit 1; }
     [ -e "$STUB/show-fails-after-restart" ] && : > "$STUB/show-fails"
@@ -131,9 +142,25 @@ host=$1; shift
 echo "ssh $host $*" >> "$STUB/calls"
 exec bash -c "$*"
 """
-LAUNCHER = r"""#!/bin/bash
-echo "launcher $1 $3" >> "$STUB/calls"
-cp "$2" "$STUB/brief-sent"
+AGENT_SUB = r"""#!/usr/bin/env python3
+import json, os, pathlib, sys, time
+root = pathlib.Path(os.environ['STUB'])
+if sys.argv[1] != 'publish':
+    raise SystemExit(2)
+event = json.loads(pathlib.Path(sys.argv[sys.argv.index('--event-file') + 1]).read_text())
+(root / 'brief-sent').write_text(event['evidence'])
+with (root / 'calls').open('a') as stream:
+    stream.write('publish ' + event['source'] + ' ' + event['event_id'] + '\n')
+with (root / 'events').open('a') as stream:
+    stream.write(json.dumps(event) + '\n')
+(root / 'publishing').touch()
+if (root / 'broker-delay').exists():
+    time.sleep(float((root / 'broker-delay').read_text()))
+if (root / 'broker-down').exists():
+    raise SystemExit(75)
+print(json.dumps({'protocol_version': 1, 'source': event['source'],
+                 'event_id': event['event_id'], 'status': 'pending',
+                 'durable': True, 'digest': 'a' * 64, 'receipt_id': None}))
 """
 # docker keeps each container in $STUB/containers/NAME as `id|project|compose file|image|running` (absent = no container).
 # $STUB/no-docker: the daemon is not reachable; $STUB/up-fails a `compose up` that fails, $STUB/wait-fails one whose
@@ -236,9 +263,9 @@ class Base(unittest.TestCase):
                            ("logger", LOGGER), ("tg", TG), ("notify-send", NOTIFY_SEND_ON_PATH)):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
-        launcher = self.root / "launcher"
-        launcher.write_text(LAUNCHER)
-        launcher.chmod(0o755)
+        broker = self.root / "agent-sub"
+        broker.write_text(AGENT_SUB)
+        broker.chmod(0o755)
         # the override notifier of the tests that name one; by default the repair script uses its own notifier
         # (service-failover-notify-journal next to it), which writes to the stub logger and the stub tg
         self.notify_send = self.root / "notify-send"
@@ -246,7 +273,7 @@ class Base(unittest.TestCase):
         self.notify_send.chmod(0o755)
         inherited = {k: v for k, v in os.environ.items() if not k.startswith("SERVICE_FAILOVER_")}
         self.env = {**inherited, "PATH": f"{self.bin}:{os.environ['PATH']}", "STUB": str(self.stub), "HOME": str(self.root / "home"),
-                    "SERVICE_FAILOVER_STATE": str(self.root / "state"), "SERVICE_FAILOVER_LAUNCHER": str(launcher),
+                    "SERVICE_FAILOVER_STATE": str(self.root / "state"), "SERVICE_FAILOVER_AGENT_SUB": str(broker),
                     "SERVICE_FAILOVER_TG": str(self.bin / "tg"),
                     "SERVICE_FAILOVER_SETTLE_S": "0", "MANAGERPID": "2103", "RIG_AGENT_LOG_DIR": str(self.root / "agent-logs")}
         self.env.pop("UBUNTU_TWEAK_MODULE_CONFIG", None)
@@ -261,8 +288,8 @@ class Base(unittest.TestCase):
         path = self.stub / "calls"
         return path.read_text().splitlines() if path.exists() else []
 
-    def launches(self):
-        return [c for c in self.calls() if c.startswith("launcher ")]
+    def publications(self):
+        return [c for c in self.calls() if c.startswith("publish ")]
 
     def notifications(self):
         """The notices the default notifier wrote to the journal, as "title | body"."""

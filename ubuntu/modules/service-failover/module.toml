@@ -1,10 +1,10 @@
-description = "service-failover: every systemd service retries a crash with a growing restart backoff, a service that still ends up failed or restart-looping gets a detached omp repair session (rate limited), failed services of other hosts are scanned over ssh, and an optional docker autoheal restarts unhealthy containers"
+description = "service-failover: systemd restart backoff, durable repair observations delivered through shared agent subscriptions, remote service discovery over ssh, and optional docker autoheal for unhealthy containers"
 enabled = false   # opt in per machine: [modules.service-failover] enabled = true in machines/<host>/machine.toml
 order = 175       # after the aisis module (170): the scan also watches the units that module installs
 
 # User level: the installer writes only ~/.config/systemd/user, ~/.local/bin and ~/.config/service-failover and talks to
-# the user's systemd, so it never runs as root, and it restarts nothing (daemon-reload only: a unit takes the new
-# backoff at its next start). The root level (/etc/systemd/system/service.d) is a separate, once-per-host manual step:
+# the user's systemd, so it never runs as root. It activates its own watcher and pending-work trigger; monitored
+# services take the new backoff at their next start. The root level (/etc/systemd/system/service.d) is a separate step:
 # `sudo bash install.sh --system [UNIT[=POLICY]...]`, see README.md.
 # Options ([modules.service-failover]): repair, hosts, restart_units, autoheal (see install.sh).
 [source]
@@ -17,10 +17,17 @@ preview = "install.sh --plan"
 [[coverage]]
 match = [
   "unit:service-failover-repair@.service", "unit:service-failover-scan.service", "unit:service-failover-scan.timer",
+  "unit:service-failover-subscriptions.service", "unit:service-failover-pending.service", "unit:service-failover-pending.path",
   "file:~/.local/bin/service-failover-repair", "file:~/.local/bin/service-failover-scan", "file:~/.local/bin/service-failover-journal",
   "file:~/.local/bin/service-failover-notify-journal",
+  "file:~/.local/bin/service-failover-profile", "file:~/.local/bin/service-failover-subscriptions",
   "file:~/.config/service-failover*", "file:~/.config/systemd/user/service.d*",
+  "file:~/.config/agent-tools/subscriptions/profiles/service-failover.json",
   "file:~/.config/systemd/user/service-failover-repair@.service*",
+  "file:~/.config/systemd/user/service-failover-scan.service*",
+  "file:~/.config/systemd/user/service-failover-subscriptions.service*",
+  "file:~/.config/systemd/user/service-failover-pending.service*",
+  "file:~/.config/systemd/user/service-failover-pending.path*",
 ]
 class = "tracked"
 reason = "written by the service-failover module"

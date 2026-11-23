@@ -1,0 +1,11 @@
+[Unit]
+Description=service-failover: retained repair observations and subscriber losses
+
+[Path]
+DirectoryNotEmpty=@STATE@/subscriptions/outbox
+DirectoryNotEmpty=@STATE@/subscriptions/losses
+DirectoryNotEmpty=@STATE@/recheck
+Unit=service-failover-pending.service
+
+[Install]
+WantedBy=default.target

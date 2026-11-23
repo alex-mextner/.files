@@ -1,0 +1,13 @@
+[Unit]
+Description=service-failover: deliver retained repair observations
+After=service-failover-subscriptions.service
+
+[Service]
+Type=oneshot
+ExecStart=:"@BIN@/service-failover-subscriptions" drain
+EnvironmentFile=@CONFIG@/subscriptions.env
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+Restart=on-failure
+RestartMode=normal
+TimeoutStartSec=5min
