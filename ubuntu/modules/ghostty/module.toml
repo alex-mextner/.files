@@ -30,3 +30,8 @@ reason = "ghostty/config is linked from the profile (files/.config/ghostty/confi
 match = ["file:~/.local/opt/ghostty*", "file:~/.local/bin/ghostty", "file:~/.local/share/applications/com.mitchellh.ghostty.desktop"]
 class = "tracked"
 reason = "the root-free Ghostty copy (install-user.sh) owns these"
+
+[[coverage]]
+match = ["file:~/.local/share/icons/hicolor/*/apps/com.mitchellh.ghostty.png"]
+class = "tracked"
+reason = "the root-free Ghostty copy (install-user.sh) installs its icons here, GTK never searches the extracted copy's own share/icons"

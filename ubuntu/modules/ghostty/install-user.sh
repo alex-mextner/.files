@@ -1,12 +1,13 @@
 #!/bin/sh
 # Root-free Ghostty: the Ubuntu archive's `ghostty` and `libgtk4-layer-shell0` debs extracted under
 # $GHOSTTY_PREFIX (default ~/.local/opt/ghostty), a ~/.local/bin/ghostty wrapper that puts the extracted
-# library on LD_LIBRARY_PATH, and a desktop entry. `apt-get download` needs no root.
+# library on LD_LIBRARY_PATH, a desktop entry, and the icons copied into ~/.local/share/icons/hicolor (GTK never searches the
+# extracted copy's own share/icons). `apt-get download` needs no root.
 #
 # This is the module's [[fallback]] for `apt-get install ghostty` (install.sh) when root is not available,
 # and also its checker: a Ghostty from the system package counts as installed.
 #
-#   install-user.sh           download + extract + wrapper + desktop entry (idempotent)
+#   install-user.sh           download + extract + wrapper + desktop entry + icons (idempotent)
 #   install-user.sh --plan    read-only: the steps
 #   install-user.sh --check   read-only: exit 0 = a usable Ghostty exists, 3 = drift
 #
@@ -14,7 +15,9 @@
 set -eu
 
 PREFIX=${GHOSTTY_PREFIX:-$HOME/.local/opt/ghostty}
-BIN=${GHOSTTY_BIN_DIR:-$HOME/.local/bin}
+# not GHOSTTY_BIN_DIR: Ghostty exports that name itself (its own bin directory) into every shell it starts, so inside a Ghostty
+# terminal the wrapper would have been written over the extracted binary
+BIN=${GHOSTTY_USER_BIN_DIR:-$HOME/.local/bin}
 APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 WRAPPER=$BIN/ghostty
 ENTRY=$APPS/com.mitchellh.ghostty.desktop
@@ -61,8 +64,17 @@ system_ghostty() {
     return 1
 }
 
-check() { # prints one line per problem; returns 0 ok, 3 drift
-    if system_ghostty; then echo "ok: system ghostty"; return 0; fi
+ICONS=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor
+ICON_SRC=$PREFIX/usr/share/icons/hicolor
+# <size>/apps/com.mitchellh.ghostty.png for every size the extracted copy ships (16x16 ... 1024x1024, with the @2 variants)
+icon_rels() {
+    for src in "$ICON_SRC"/*/apps/com.mitchellh.ghostty.png; do
+        [ -f "$src" ] && echo "${src#"$ICON_SRC"/}"
+    done
+    return 0
+}
+
+check_tree() { # the extracted copy, the wrapper and the entry; prints one line per problem; returns 0 ok, 3 drift
     bad=0
     [ -x "$PREFIX/usr/bin/ghostty" ] || { echo "MISSING: $PREFIX/usr/bin/ghostty"; bad=1; }
     [ -e "$(libdir)/libgtk4-layer-shell.so.0" ] || { echo "MISSING: $(libdir)/libgtk4-layer-shell.so.0"; bad=1; }
@@ -73,22 +85,79 @@ check() { # prints one line per problem; returns 0 ok, 3 drift
     fi
     same "$WRAPPER" "$(wrapper_text)" || { echo "MISSING: $WRAPPER"; bad=1; }
     same "$ENTRY" "$(entry_text)" || { echo "MISSING: $ENTRY"; bad=1; }
-    [ "$bad" = 0 ] && { echo "ok: user-level Ghostty at $PREFIX"; return 0; }
+    # the icons the extracted copy ships are what install_icons copies: none at all means the tree is not the one this script
+    # extracts, and check_icons would pass vacuously
+    [ -n "$(icon_rels)" ] || { echo "MISSING: icons under $ICON_SRC"; bad=1; }
+    [ "$bad" = 0 ]
+}
+
+check_icons() { # one line per missing or different icon; returns 0 ok, 3 drift
+    bad=0
+    for rel in $(icon_rels); do
+        cmp -s "$ICON_SRC/$rel" "$ICONS/$rel" || { echo "MISSING: $ICONS/$rel"; bad=1; }
+    done
+    [ "$bad" = 0 ]
+}
+
+check() { # prints one line per problem; returns 0 ok, 3 drift
+    if system_ghostty; then echo "ok: system ghostty"; return 0; fi
+    ok=0
+    check_tree || ok=3
+    check_icons || ok=3
+    [ "$ok" = 0 ] && { echo "ok: user-level Ghostty at $PREFIX"; return 0; }
     return 3
+}
+
+# Copy the icons the extracted copy ships into the user's hicolor theme (GTK never searches $PREFIX/usr/share/icons, so
+# without this the dock and the launcher show a generic icon). cmp-based and atomic (a temporary name per process, so two
+# runs never share one); the icon cache is rebuilt only when a file changed. A cache that cannot be rebuilt (no
+# gtk-update-icon-cache, or it failed) is removed instead: GTK trusts an existing cache over the directories, so a stale one
+# that lacks the new icons would keep hiding them, while without a cache it scans the directories.
+install_icons() {
+    changed=0
+    for rel in $(icon_rels); do
+        cmp -s "$ICON_SRC/$rel" "$ICONS/$rel" && continue
+        # the stale cache goes first: an install interrupted after the copy would otherwise leave a cache that hides the icon
+        rm -f "$ICONS/icon-theme.cache"
+        mkdir -p "$(dirname "$ICONS/$rel")"
+        if ! { cp "$ICON_SRC/$rel" "$ICONS/$rel.tmp.$$" && mv "$ICONS/$rel.tmp.$$" "$ICONS/$rel"; }; then
+            rm -f "$ICONS/$rel.tmp.$$"
+            echo "install-user.sh: cannot write $ICONS/$rel" >&2
+            exit 1
+        fi
+        changed=1
+    done
+    [ "$changed" = 1 ] || return 0
+    echo "installed icons in $ICONS"
+    # a running GTK reloads the theme when the root's mtime changes; without a cache that is its only signal
+    touch "$ICONS" 2>/dev/null || :
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1; then
+        return 0
+    fi
+    rm -f "$ICONS/icon-theme.cache"
+    echo "install-user.sh: the icon cache could not be rebuilt and was removed; GTK reads the icon directories instead" >&2
 }
 
 case "${1:-}" in
 --check) check; exit $? ;;
 --plan)
     if check >/dev/null 2>&1; then echo "nothing to do"; exit 0; fi
-    echo "apt-get download ghostty libgtk4-layer-shell0   (no root)"
-    echo "extract to $PREFIX; write $WRAPPER and $ENTRY"
+    if check_tree >/dev/null 2>&1; then
+        echo "copy $(icon_rels | wc -l | tr -d ' ') icon(s) from $ICON_SRC to $ICONS where missing or different (no download)"
+    else
+        echo "apt-get download ghostty libgtk4-layer-shell0   (no root)"
+        echo "extract to $PREFIX; write $WRAPPER and $ENTRY; copy the icons to $ICONS"
+    fi
+    echo "gtk-update-icon-cache $ICONS   (only when an icon was written)"
     exit 0 ;;
 "") ;;
 *) echo "usage: install-user.sh [--check|--plan]" >&2; exit 2 ;;
 esac
 
 if check >/dev/null 2>&1; then echo "ghostty already installed"; exit 0; fi
+# the extracted copy, wrapper and entry are fine and only icons differ (a copy installed before this script knew about icons):
+# no download, just the icons
+if check_tree >/dev/null 2>&1; then install_icons; check; exit $?; fi
 
 command -v apt-get >/dev/null || { echo "install-user.sh: apt-get not found" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "install-user.sh: dpkg-deb not found" >&2; exit 1; }
@@ -141,5 +210,6 @@ rm -rf "$PREFIX.old"
 rm -f "$WRAPPER.old"
 entry_text > "$ENTRY.tmp"
 mv "$ENTRY.tmp" "$ENTRY"
+install_icons
 echo "installed: $(printf '%s\n' "$launched" | sed -n 1p)"
 check
