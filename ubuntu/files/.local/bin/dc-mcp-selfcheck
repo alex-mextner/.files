@@ -1,0 +1,110 @@
+#!/bin/sh
+# dc-mcp-selfcheck: can ChatGPT reach this computer through the dc-mcp connector? Reads the module's settings
+# (~/.config/dc-mcp.env: hostname, ports, tunnel; nothing is hardcoded here) and runs in one of two modes.
+#
+#   dc-mcp-selfcheck            diagnostic: one line per check, the reason of every failure, then OK and the last 3 access-log lines
+#                               (exit 0), or exit 1. Checks: the three units are active; the proxy answers 401 and the shim 401 with
+#                               a WWW-Authenticate challenge on POST /mcp without a token; the public POST https://<hostname>/mcp
+#                               answers the same; cloudflared's /ready is 200 (at least one connection to the Cloudflare edge).
+#   dc-mcp-selfcheck --local    the same without the tunnel unit, the public request and /ready (they need the network and the
+#                               Cloudflare credentials): for a machine that is not connected to Cloudflare yet, or while offline.
+#   dc-mcp-selfcheck --heal     the watchdog tick (dc-mcp-selfcheck.timer, every ~3 minutes). Silent while everything is healthy.
+#
+# What --heal does and does not do. systemd (Restart=always) already restarts a unit whose process DIES, so it only looks at an
+# ACTIVE unit that is alive but unhealthy, and only after several ticks in a row:
+#   bridge  GET /.well-known/oauth-protected-resource on 127.0.0.1:<port> gets no HTTP answer in 5 s          -> restart after 2 ticks
+#   shim    the same on 127.0.0.1:<shim port>, judged only while the bridge answers (a hung bridge hangs the shim's answers too)
+#                                                                                                           -> restart after 2 ticks
+#   tunnel  cloudflared's own http://127.0.0.1:<metrics port>/ready is not 200 (no connection to the edge)    -> restart after 3 ticks
+#           (~9 minutes), and only when a neutral internet probe (https://connectivitycheck.gstatic.com/generate_204) answers: with
+#           the internet down nothing is restarted, one line says so. The public hostname is NEVER a trigger: Cloudflare or the
+#           internet being unreachable must not restart anything.
+# A restart of one unit never cascades: the shim and the tunnel talk HTTP per request and ride out a bridge restart.
+# Bounds: at most 6 restarts of a unit per hour, each at least 3 minutes * 2^(restarts in the last hour) after the previous one; one
+# heal at a time (flock). State is kept in ~/.local/state/dc-mcp/heal/. Output (the journal of dc-mcp-selfcheck.service) is a
+# warning line only when it restarts a unit, gives up on one, or finds the internet down; nothing while healthy.
+env_file=${DC_MCP_ENV_FILE:-$HOME/.config/dc-mcp.env}
+mode=check
+case "${1:-}" in --local) mode=local ;; --heal) mode=heal ;; '') ;; *) echo "usage: dc-mcp-selfcheck [--local|--heal]" >&2; exit 2 ;; esac
+[ -r "$env_file" ] || { echo "FAIL: $env_file is missing: run ubuntu-tweak apply --commit (module dc-mcp)" >&2; exit 1; }
+# shellcheck disable=SC1090
+. "$env_file"
+uid=$(id -u)
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$uid" ]; then export XDG_RUNTIME_DIR="/run/user/$uid"; fi
+port=${DC_MCP_PORT:-8766} shim_port=${DC_MCP_SHIM_PORT:-8767} metrics_port=${DC_MCP_METRICS_PORT:-8768}
+state_of() { systemctl --user is-active "$1.service" 2>&1; }
+http_code() { curl -s -m "${2:-5}" -o /dev/null -w '%{http_code}' "$1" 2>/dev/null; } # 000 = no answer
+challenge() { # $1 = URL, $2 = "any" to accept a plain 401: a POST without a token answers 401 and (unless "any") a WWW-Authenticate header
+  out=$(curl -s -m 10 -o /dev/null -D - -X POST -d '{}' "$1" 2>&1) || return 1
+  printf '%s' "$out" | head -n 1 | grep -q ' 401' && { [ "${2:-}" = any ] || printf '%s' "$out" | grep -qi '^www-authenticate:'; }
+}
+tunnel_ready() { [ "$(http_code "http://127.0.0.1:$metrics_port/ready")" = 200 ]; }
+bridge_answers() { [ "$(http_code "http://127.0.0.1:$port/.well-known/oauth-protected-resource")" != 000 ]; }
+shim_answers() { [ "$(http_code "http://127.0.0.1:$shim_port/.well-known/oauth-protected-resource")" != 000 ]; }
+
+if [ "$mode" = heal ]; then
+  state_dir=${DC_MCP_HEAL_DIR:-$HOME/.local/state/dc-mcp/heal}
+  mkdir -p "$state_dir" && chmod 700 "$state_dir" || exit 1
+  exec 9> "$state_dir/lock"
+  flock -n 9 || exit 0 # another heal is running
+  now=$(date +%s)
+  probe_url=${DC_MCP_PROBE_URL:-https://connectivitycheck.gstatic.com/generate_204}
+  warn() { echo "<4>dc-mcp-heal: $*"; }
+  flag() { # flag <name> <on|off>: true only on the transition to on, so a standing condition is reported once
+    if [ "$2" = on ]; then [ -e "$state_dir/$1.flag" ] && return 1; : > "$state_dir/$1.flag"; return 0; fi
+    rm -f "$state_dir/$1.flag"; return 1
+  }
+  # tick <unit> <healthy|unhealthy> <ticks needed> [need the internet]
+  tick() {
+    unit=$1 verdict=$2 need=$3 net=${4:-}
+    f="$state_dir/$unit.fails"
+    if [ "$verdict" = healthy ]; then rm -f "$f"; flag "$unit-budget" off; return; fi
+    fails=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo "$fails" > "$f"
+    [ "$fails" -ge "$need" ] || return 0
+    if [ -n "$net" ] && ! [ "$(http_code "$probe_url" 8)" = 204 ]; then
+      flag internet on && warn "the internet probe $probe_url does not answer: not restarting $unit, whatever its state"
+      return 0
+    fi
+    flag internet off
+    times="$state_dir/$unit.times"
+    recent=$(awk -v n="$now" '$1 > n - 3600' "$times" 2>/dev/null)
+    count=$(printf '%s' "$recent" | grep -c .)
+    last=$(printf '%s\n' "$recent" | tail -n 1)
+    if [ "$count" -ge 6 ] || { [ -n "$last" ] && [ $(( now - last )) -lt $(( 180 * (1 << count) )) ]; }; then
+      [ "$count" -ge 6 ] && flag "$unit-budget" on && warn "$unit.service is still unhealthy after $count restarts in the last hour: not restarting it again until the budget frees up"
+      return 0
+    fi
+    warn "$unit.service is active but unhealthy for $fails checks in a row: restarting it (restart $(( count + 1 )) of 6 this hour)"
+    printf '%s\n' "$recent" > "$times"; echo "$now" >> "$times"
+    systemctl --user restart "$unit.service" && rm -f "$f"
+  }
+  bridge_ok=1
+  if [ "$(state_of dc-mcp-bridge)" = active ]; then
+    if bridge_answers; then tick dc-mcp-bridge healthy 2; else tick dc-mcp-bridge unhealthy 2; bridge_ok=; fi
+  fi
+  if [ -n "$bridge_ok" ] && [ "$(state_of dc-mcp-shim)" = active ]; then
+    if shim_answers; then tick dc-mcp-shim healthy 2; else tick dc-mcp-shim unhealthy 2; fi
+  fi
+  if [ -n "$bridge_ok" ] && [ "$(state_of dc-mcp-tunnel)" = active ]; then
+    if tunnel_ready; then tick dc-mcp-tunnel healthy 3; flag internet off; else tick dc-mcp-tunnel unhealthy 3 net; fi
+  fi
+  exit 0
+fi
+
+failed=0
+fail() { echo "FAIL: $*"; failed=1; }
+ok() { echo "ok:   $*"; }
+units="dc-mcp-bridge dc-mcp-shim"; [ "$mode" = local ] || units="$units dc-mcp-tunnel"
+for u in $units; do
+  state=$(state_of "$u")
+  if [ "$state" = active ]; then ok "$u is active"; else fail "$u.service is $state (systemctl --user status $u)"; fi
+done
+if challenge "http://127.0.0.1:$port/mcp" any; then ok "proxy answers 401 on 127.0.0.1:$port"; else fail "the proxy does not answer 401 on 127.0.0.1:$port"; fi
+if challenge "http://127.0.0.1:$shim_port/mcp"; then ok "shim answers 401 + www-authenticate on 127.0.0.1:$shim_port"; else fail "the shim does not answer 401 + www-authenticate on 127.0.0.1:$shim_port"; fi
+if [ "$mode" != local ]; then
+  [ -n "${DC_MCP_HOSTNAME:-}" ] || fail "DC_MCP_HOSTNAME is not set in $env_file"
+  if challenge "https://${DC_MCP_HOSTNAME:-}/mcp"; then ok "public https://$DC_MCP_HOSTNAME/mcp answers 401 + www-authenticate"; else fail "public POST https://${DC_MCP_HOSTNAME:-?}/mcp is not 401 + www-authenticate (tunnel down, DNS not pointing at it, or no network)"; fi
+  if tunnel_ready; then ok "tunnel ${DC_MCP_TUNNEL:-} is connected to the Cloudflare edge (cloudflared /ready)"; else fail "tunnel ${DC_MCP_TUNNEL:-?} has no connection to the Cloudflare edge (cloudflared /ready on 127.0.0.1:$metrics_port is not 200: no network, no credentials, or still connecting)"; fi
+fi
+[ "$failed" = 0 ] || exit 1
+echo OK; "$HOME/.local/bin/dc-mcp-log" -n 3 2>&1 || true
