@@ -21,8 +21,8 @@ enabled = true
 # ChatGPT guardian (profile module chatgpt-guardian): works through the ChatGPT web login of two dedicated Chrome
 # profiles, never through an OpenAI API key. This PC has no root for apt, so Chrome is the rootless copy under ~/.local/opt.
 [modules.chatgpt-guardian]
-# The promoted guardian release: agenttools-chatgpt 0.3.41, agent-tools tree bcd5919a (main 8d2be78: PR 1189 a 401/403 of an owned tab opens a 60 s recovery window instead of latching 'human challenge', #1187/#1077); re-promote the main-branch build for the next release, never an older one.
-package = "/home/ultra/.local/share/agent-tools/chatgpt-guardian-releases/bcd5919a3a53efe0514ff5737cf34749c14ab035/lib/agenttools_chatgpt"
+# The promoted guardian release: agenttools-chatgpt 0.3.42, agent-tools tree ee5d8a3d (main c4f58f7: PR 1191 hang evidence: animating, composer, reload-proof stall clock, hung verdict, visit priority, #1178-#1185; includes 0.3.41 PR 1189); re-promote the main-branch build for the next release, never an older one.
+package = "/home/ultra/.local/share/agent-tools/chatgpt-guardian-releases/ee5d8a3d66df5d63bd210c68358037f3e4bf2764/lib/agenttools_chatgpt"
 # pm CLI (hyper-pm) installed into the guardian venv: 0.10.3 = 0.10.2 (pm-direct + PR 60 standing worker + unlimited consent) + a single-account audit merges into last-report.json instead of replacing it (pm-cli ticket 68, PR 69, commit 9640c6f, git archive tree f18dce35).
 pm_package = "/home/ultra/.local/share/pm-releases/9640c6f339e0610b8101a30e6175388efcef74f9"
 enabled = true
