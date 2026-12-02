@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 
 MODULE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,10 +20,15 @@ echo "systemctl $*" >> "$STUB/calls.log"
 shift
 [ -e "$STUB/no-bus" ] && exit 1
 case "$1" in
-  show-environment) exit 0 ;;
+  show-environment)
+    if [ -e "$STUB/late-environment" ]; then # the session shows up only from the third answer on
+      n=$(cat "$STUB/env-calls" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "$STUB/env-calls"
+      [ "$n" -lt 3 ] && exit 0
+    fi
+    cat "$STUB/environment" 2>/dev/null; exit 0 ;;
   daemon-reload) exit 0 ;;
-  is-enabled) if [ -e "$STUB/enabled" ]; then echo enabled; exit 0; fi; echo disabled; exit 1 ;;
-  enable) : > "$STUB/enabled"; exit 0 ;;
+  is-enabled) if [ -e "$STUB/enabled${2#tmux-boot.service}" ]; then echo enabled; exit 0; fi; echo disabled; exit 1 ;;
+  enable) : > "$STUB/enabled${2#tmux-boot.service}"; exit 0 ;;
 esac
 exit 0
 """
@@ -40,10 +46,25 @@ exit 0
 TMUX = """#!/bin/sh
 echo "tmux $*" >> "$STUB/calls.log"
 case "$1" in
-  list-sessions) [ -e "$STUB/server" ]; exit $? ;;
+  list-sessions)
+    [ -e "$STUB/server" ] || exit 1
+    [ "$2" = "-F" ] && { cat "$STUB/sessions" 2>/dev/null || echo main; }
+    exit 0 ;;
   new-session) : > "$STUB/server"; echo "${FAKE_WINDOWS_AFTER_START:-1}" > "$STUB/windows" ;;
   list-windows) n=$(cat "$STUB/windows" 2>/dev/null || echo 0); i=0; while [ "$i" -lt "$n" ]; do echo "w$i"; i=$((i+1)); done ;;
   run-shell) "$2" ;;
+  # show-environment -g NAME | show-environment -t =SESSION NAME ("-NAME" is the removal mark tmux leaves for a
+  # variable of update-environment that the creating client did not have: it beats the global value)
+  show-environment)
+    if [ "$2" = "-g" ]; then file="$STUB/tmuxenv"; name="$3"; else file="$STUB/session-env-${3#=}"; name="$4"; fi
+    grep -m1 -E "^-?$name(=|\\$)" "$file" 2>/dev/null || { echo "unknown variable: $name" >&2; exit 1; } ;;
+  set-environment)
+    [ -e "$STUB/server" ] || exit 1
+    if [ "$2" = "-g" ]; then echo "$3=$4" >> "$STUB/tmuxenv"
+    else
+      file="$STUB/session-env-${3#=}"
+      { grep -v -E "^-?$4(=|\\$)" "$file" 2>/dev/null; echo "$4=$5"; } > "$file.new"; mv "$file.new" "$file"
+    fi ;;
   show-option)
     case "$3" in
       @resurrect-dir) echo "$FAKE_RESURRECT_DIR" ;;
@@ -344,6 +365,153 @@ class Runtime(Base):
         self.assertEqual(res.returncode, 2)
         self.assertIn("TMUX_BOOT_WAIT", res.stderr)
         self.assertFalse(self.calls())
+
+
+class DisplayImport(Base):
+    """Ticket https://github.com/alex-mextner/ubuntu-tweaks/issues/153: the tmux server of the boot unit starts before
+    the graphical login, so its global environment never gets the session's DISPLAY and WAYLAND_DISPLAY."""
+
+    SESSION = "DISPLAY=:0\nWAYLAND_DISPLAY=wayland-0\nXDG_SESSION_TYPE=wayland\n"
+
+    def session(self, text=SESSION):
+        with open(os.path.join(self.stub, "environment"), "w") as fh:
+            fh.write(text)
+
+    def server(self, global_env=""):
+        self.touch("server")
+        with open(os.path.join(self.stub, "tmuxenv"), "w") as fh:
+            fh.write(global_env)
+
+    def tmux_env(self):
+        path = os.path.join(self.stub, "tmuxenv")
+        if not os.path.exists(path):
+            return []
+        with open(path) as fh:
+            return fh.read().splitlines()
+
+    def importer(self, *args, **extra):
+        return self.run_script("tmux-import-display", *args, **{"TMUX_BOOT_DISPLAY_WAIT": "1", **extra})
+
+    def test_the_session_display_variables_reach_the_global_tmux_environment(self):
+        self.session()
+        self.server()
+        res = self.importer()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(sorted(self.tmux_env()), ["DISPLAY=:0", "WAYLAND_DISPLAY=wayland-0"])
+
+    def test_a_value_tmux_already_has_is_not_replaced(self):
+        self.session()
+        self.server("DISPLAY=:9\n")
+        res = self.importer()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(sorted(self.tmux_env()), ["DISPLAY=:9", "WAYLAND_DISPLAY=wayland-0"])
+        self.assertNotIn("tmux set-environment -g DISPLAY :0", self.calls())
+
+    def session_env(self, name, text):
+        with open(os.path.join(self.stub, f"session-env-{name}"), "w") as fh:
+            fh.write(text)
+
+    def read_session_env(self, name):
+        with open(os.path.join(self.stub, f"session-env-{name}")) as fh:
+            return fh.read().splitlines()
+
+    def test_a_session_that_tmux_marked_as_having_no_display_gets_it_too(self):
+        # tmux marks a variable of update-environment that the client creating a session lacked as removed in that
+        # session, and the mark beats the global value: without this the windows of main still start without DISPLAY
+        self.session()
+        self.server()
+        self.session_env("main", "-DISPLAY\n")
+        res = self.importer()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.read_session_env("main"), ["DISPLAY=:0"])
+
+    def test_a_session_value_that_was_set_on_purpose_is_never_replaced(self):
+        self.session()
+        self.server()
+        self.session_env("main", "DISPLAY=:7\n")
+        self.assertEqual(self.importer().returncode, 0)
+        self.assertEqual(self.read_session_env("main"), ["DISPLAY=:7"])
+
+    def test_a_session_mark_is_fixed_even_when_the_global_value_was_set_by_an_earlier_run(self):
+        self.session()
+        self.server("DISPLAY=:0\nWAYLAND_DISPLAY=wayland-0\n")
+        self.session_env("main", "-DISPLAY\n")
+        self.assertEqual(self.importer().returncode, 0)
+        self.assertEqual(self.read_session_env("main"), ["DISPLAY=:0"])
+
+    def test_with_no_tmux_server_it_succeeds_and_starts_nothing(self):
+        self.session()
+        res = self.importer()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.stub, "server")))
+        self.assertEqual([c for c in self.calls() if c.startswith("tmux") and "list-sessions" not in c], [])
+
+    def test_without_a_graphical_session_nothing_is_set_and_it_succeeds(self):
+        self.session("PATH=/usr/bin\n")
+        self.server()
+        res = self.importer()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.tmux_env(), [])
+
+    def test_a_display_that_appears_after_the_session_started_is_picked_up(self):
+        self.session()
+        self.server()
+        self.touch("late-environment")
+        res = self.importer(TMUX_BOOT_DISPLAY_WAIT="10")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(sorted(self.tmux_env()), ["DISPLAY=:0", "WAYLAND_DISPLAY=wayland-0"])
+
+    def test_no_wait_looks_once(self):
+        self.session("PATH=/usr/bin\n")
+        self.server()
+        started = time.monotonic()
+        res = self.importer("--no-wait", TMUX_BOOT_DISPLAY_WAIT="30")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_wait_that_is_not_a_number_is_a_usage_error(self):
+        res = self.importer(TMUX_BOOT_DISPLAY_WAIT="soon")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("TMUX_BOOT_DISPLAY_WAIT", res.stderr)
+
+    def test_the_boot_script_imports_the_display_into_the_server_it_just_started(self):
+        self.session()
+        res = self.run_script("tmux-boot", TMUX_BOOT_WAIT="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(sorted(self.tmux_env()), ["DISPLAY=:0", "WAYLAND_DISPLAY=wayland-0"])
+
+    def test_the_boot_script_does_not_wait_for_a_session_that_is_not_there_yet(self):
+        self.session("PATH=/usr/bin\n")
+        started = time.monotonic()
+        res = self.run_script("tmux-boot", TMUX_BOOT_WAIT="1", TMUX_BOOT_DISPLAY_WAIT="30")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(self.tmux_env(), [])
+
+    def test_install_enables_the_graphical_session_unit_next_to_the_boot_unit(self):
+        self.touch("linger")
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        self.assertTrue(os.access(os.path.join(self.bin_dir, "tmux-import-display"), os.X_OK))
+        with open(os.path.join(self.unit_dir, "tmux-import-display.service")) as fh:
+            text = fh.read()
+        self.assertIn("ExecStart=%h/.local/bin/tmux-import-display", text)
+        self.assertIn("WantedBy=graphical-session.target", text)
+        self.assertIn("systemctl --user enable tmux-import-display.service", self.calls())
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 0)
+
+    def test_a_missing_graphical_session_unit_is_drift(self):
+        self.touch("linger")
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        os.remove(os.path.join(self.unit_dir, "tmux-import-display.service"))
+        res = self.run_script("install.sh", "--check")
+        self.assertEqual(res.returncode, 3)
+        self.assertIn("tmux-import-display.service is missing", res.stdout)
+
+    def test_the_autostart_failover_installs_the_import_script_the_boot_script_calls(self):
+        self.touch("no-bus")
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        self.assertTrue(os.access(os.path.join(self.bin_dir, "tmux-import-display"), os.X_OK))
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 0)
 
 
 if __name__ == "__main__":

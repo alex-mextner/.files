@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # tmux-boot module installer (user level, never root): ~/.local/bin/tmux-boot + the systemd user unit
-# tmux-boot.service, enabled, with linger on, so the tmux server and its saved sessions are back after a reboot.
+# tmux-boot.service, enabled, with linger on, so the tmux server and its saved sessions are back after a reboot; and
+# ~/.local/bin/tmux-import-display + tmux-import-display.service (WantedBy=graphical-session.target), which gives that
+# server, started before any login, the graphical session's DISPLAY and WAYLAND_DISPLAY.
 #
 #   install.sh           install (idempotent: a second run changes nothing)
 #   install.sh --plan    read-only: what install would do
@@ -26,7 +28,8 @@ case "${1:-}" in
 esac
 
 here=$(cd "$(dirname "$0")" && pwd -P)
-unit=tmux-boot.service
+units=(tmux-boot.service tmux-import-display.service)
+scripts=(tmux-boot tmux-import-display)
 bin_dir=${TMUX_BOOT_BIN_DIR:-$HOME/.local/bin}
 unit_dir=${TMUX_BOOT_UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
 autostart_dir=${TMUX_BOOT_AUTOSTART_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}
@@ -40,9 +43,9 @@ sc() { systemctl --user "$@"; }
 same() { [ -f "$2" ] && cmp -s "$1" "$2"; }
 linger_ok() { [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ]; }
 bus_ok() { systemctl --user show-environment >/dev/null 2>&1; }
-script_ok() { same "$here/tmux-boot" "$bin_dir/tmux-boot" && [ -x "$bin_dir/tmux-boot" ]; }
-unit_file_ok() { same "$here/$unit" "$unit_dir/$unit"; }
-unit_enabled() { [ "$(sc is-enabled "$unit" 2>/dev/null)" = enabled ]; }
+script_ok() { same "$here/$1" "$bin_dir/$1" && [ -x "$bin_dir/$1" ]; }
+unit_file_ok() { same "$here/$1" "$unit_dir/$1"; }
+unit_enabled() { [ "$(sc is-enabled "$1" 2>/dev/null)" = enabled ]; }
 tmux_ok() { command -v tmux >/dev/null 2>&1; }
 
 # the autostart entry is generated: its Exec is the absolute path of the installed script
@@ -53,8 +56,11 @@ desktop_text() {
 autostart_ok() { [ -f "$autostart_file" ] && [ "$(desktop_text)" = "$(cat "$autostart_file")" ]; }
 
 check_systemd() { # prints one line per unmet fact
-  unit_file_ok || echo "$unit_dir/$unit is missing or differs from the module copy"
-  unit_enabled || echo "$unit is not enabled (systemctl --user enable $unit)"
+  local unit
+  for unit in "${units[@]}"; do
+    unit_file_ok "$unit" || echo "$unit_dir/$unit is missing or differs from the module copy"
+    unit_enabled "$unit" || echo "$unit is not enabled (systemctl --user enable $unit)"
+  done
   linger_ok || echo "systemd linger is off for $(id -un), so the unit starts at login, not at boot (loginctl enable-linger)"
   [ ! -e "$autostart_file" ] || echo "$autostart_file is stale: the unit is the start path while the user bus is available (install removes it)"
 }
@@ -65,7 +71,9 @@ check_autostart() {
 if [ "$mode" = check ]; then
   problems=()
   tmux_ok || problems+=("tmux is not installed (apt: tmux, declared in packages.toml)")
-  script_ok || problems+=("$bin_dir/tmux-boot is missing or differs from the module copy")
+  for script in "${scripts[@]}"; do
+    script_ok "$script" || problems+=("$bin_dir/$script is missing or differs from the module copy")
+  done
   if bus_ok; then check=check_systemd; else check=check_autostart; fi
   while IFS= read -r line; do [ -z "$line" ] || problems+=("$line"); done < <($check)
   if [ "${#problems[@]}" -gt 0 ]; then
@@ -76,10 +84,14 @@ if [ "$mode" = check ]; then
 fi
 
 if [ "$mode" = plan ]; then
-  script_ok || echo "install $here/tmux-boot -> $bin_dir/tmux-boot"
+  for script in "${scripts[@]}"; do
+    script_ok "$script" || echo "install $here/$script -> $bin_dir/$script"
+  done
   if bus_ok; then
-    unit_file_ok || echo "install $here/$unit -> $unit_dir/$unit; systemctl --user daemon-reload"
-    unit_enabled || echo "systemctl --user enable $unit"
+    for unit in "${units[@]}"; do
+      unit_file_ok "$unit" || echo "install $here/$unit -> $unit_dir/$unit; systemctl --user daemon-reload"
+      unit_enabled "$unit" || echo "systemctl --user enable $unit"
+    done
     linger_ok || echo "loginctl enable-linger $(id -un)   (so the unit starts at boot, before any login)"
     [ ! -e "$autostart_file" ] || echo "remove the stale $autostart_file"
   else
@@ -90,7 +102,9 @@ fi
 
 tmux_ok || manual "tmux is not installed; run \`ubuntu-tweak apply --commit\` (packages.toml installs it) or \`sudo apt-get install -y tmux\`"
 mkdir -p "$bin_dir" || exit 1
-script_ok || install -m 755 "$here/tmux-boot" "$bin_dir/tmux-boot" || exit 1
+for script in "${scripts[@]}"; do
+  script_ok "$script" || install -m 755 "$here/$script" "$bin_dir/$script" || exit 1
+done
 
 if ! bus_ok; then
   echo "tmux-boot: no user systemd bus, installing the XDG autostart entry instead (the server starts at graphical login)"
@@ -100,11 +114,16 @@ if ! bus_ok; then
 fi
 
 mkdir -p "$unit_dir" || exit 1
-unit_file_ok || { install -m 644 "$here/$unit" "$unit_dir/$unit" && sc daemon-reload; } || exit 1
-unit_enabled || sc enable "$unit" || exit 1
+for unit in "${units[@]}"; do
+  unit_file_ok "$unit" || { install -m 644 "$here/$unit" "$unit_dir/$unit" && sc daemon-reload; } || exit 1
+  unit_enabled "$unit" || sc enable "$unit" || exit 1
+done
 rm -f "$autostart_file"
-# enabling does not start it: the tmux server that may be running now must not be touched, and the script would do
-# nothing anyway. The unit runs at the next boot.
+# enabling does not start them: the tmux server that may be running now must not be touched, and tmux-boot would do
+# nothing anyway. The boot unit runs at the next boot. The one thing done now is the display import, which only adds
+# the variables the running server lacks (it never starts a server and never replaces a value), so the windows opened
+# from here on have a display without waiting for the next login.
+"$bin_dir/tmux-import-display" --no-wait >/dev/null 2>&1 || true
 linger_ok || loginctl enable-linger "$(id -un)" 2>/dev/null \
   || manual "systemd linger is off: run \`sudo loginctl enable-linger $(id -un)\` once so the unit starts at boot, then run apply again"
 exit 0

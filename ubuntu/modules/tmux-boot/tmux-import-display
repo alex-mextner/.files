@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# tmux-import-display: give the running tmux server the graphical session's DISPLAY and WAYLAND_DISPLAY.
+#
+# The tmux server of tmux-boot.service starts at boot, before any graphical login, so its global environment never has
+# the two variables and every window created later, with every agent shell in it, inherits none: xdg-open fails
+# silently, a step that opens a browser exits "no graphical session". The user's systemd manager knows the session
+# (`systemctl --user show-environment`); this copies the two values into the server's global environment.
+#
+#   tmux-import-display             wait up to TMUX_BOOT_DISPLAY_WAIT seconds (default 30) for the session's variables
+#                                   (Xwayland's DISPLAY can come a moment after the target), then import what is there
+#   tmux-import-display --no-wait   look once (the boot script calls it this way right after it started the server)
+#
+# Run by tmux-import-display.service when graphical-session.target is reached, and by tmux-boot itself. Rules:
+#   - no tmux server running: nothing is started, nothing is set, exit 0 (a unit that ran before tmux-boot, or after
+#     the server was closed, is not a failure);
+#   - a variable the server's global environment already has is never replaced (the person or an earlier login owns it);
+#   - tmux marks DISPLAY as removed in a session whose creating client had none (update-environment), and that mark
+#     beats the global value: such a session gets the value too; a value set in a session is never replaced;
+#   - a session without the variable sets nothing. Exit 0 in all of these; 2 is a usage error.
+set -u
+
+wait_s=${TMUX_BOOT_DISPLAY_WAIT:-30}
+case "${1:-}" in
+  "") ;;
+  --no-wait) wait_s=0 ;;
+  *) echo "usage: $0 [--no-wait]" >&2; exit 2 ;;
+esac
+case $wait_s in
+  ''|*[!0-9]*) echo "tmux-import-display: TMUX_BOOT_DISPLAY_WAIT must be a whole number of seconds, got '$wait_s'" >&2; exit 2 ;;
+esac
+
+export PATH="$PATH:$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin"
+
+# the user's systemd bus is found through XDG_RUNTIME_DIR: ssh and cron sessions do not set it
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
+
+variables=(WAYLAND_DISPLAY DISPLAY)
+
+command -v tmux >/dev/null 2>&1 || { echo "tmux-import-display: tmux is not installed, nothing to do"; exit 0; }
+tmux list-sessions >/dev/null 2>&1 || { echo "tmux-import-display: no tmux server is running, nothing to do"; exit 0; }
+
+# NAME=value lines of the user's systemd manager; a value systemd had to quote ($'...') is not a display name
+manager_value() {
+  local line
+  while IFS= read -r line; do
+    case $line in
+      "$1="'$'"'"*) return 1 ;;
+      "$1="?*) printf '%s\n' "${line#*=}"; return 0 ;;
+    esac
+  done <<<"$manager"
+  return 1
+}
+
+# `tmux show-environment -t S NAME` prints "-NAME" for the removal mark: the one state that is replaced
+give_sessions() { # NAME VALUE
+  local session
+  while IFS= read -r session; do
+    [ "$(tmux show-environment -t "=$session" "$1" 2>/dev/null)" = "-$1" ] || continue
+    tmux set-environment -t "=$session" "$1" "$2" && echo "tmux-import-display: set $1=$2 in session $session"
+  done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null)
+}
+
+waited=0
+while :; do
+  manager=$(systemctl --user show-environment 2>/dev/null || true)
+  missing=0
+  for name in "${variables[@]}"; do
+    if current=$(tmux show-environment -g "$name" 2>/dev/null); then
+      value=${current#*=} # already set globally: never replaced; a "-NAME" there was put by the person, leave it alone
+      [ "$current" = "-$name" ] && continue
+    elif value=$(manager_value "$name"); then
+      tmux set-environment -g "$name" "$value" && echo "tmux-import-display: set $name=$value"
+    else
+      missing=$((missing + 1))
+      continue
+    fi
+    give_sessions "$name" "$value"
+  done
+  [ "$missing" -eq 0 ] && exit 0
+  [ "$waited" -ge "$wait_s" ] && exit 0
+  sleep 1
+  waited=$((waited + 1))
+done

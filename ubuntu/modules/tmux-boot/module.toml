@@ -1,4 +1,4 @@
-description = "tmux sessions return after a reboot: a user unit starts the tmux server at boot so continuum restores the last snapshot (Linux counterpart of rig's launchd boot agent)"
+description = "tmux sessions return after a reboot: a user unit starts the tmux server at boot so continuum restores the last snapshot (Linux counterpart of rig's launchd boot agent); a second unit gives that server the graphical session's DISPLAY and WAYLAND_DISPLAY at login"
 enabled = true
 order = 92   # after ctmux (90, which brings tmux and the clone); before autoheal (95)
 manual = "`sudo loginctl enable-linger $USER` once if linger is off (the unit then starts at login instead of at boot); tmux itself comes from packages.toml"
@@ -12,6 +12,12 @@ manual = "`sudo loginctl enable-linger $USER` once if linger is off (the unit th
 # (https://git.hyperide.ai/ultrabricks/rig-cli/issues/755) this module is the Linux boot path.
 #
 # User level: writes $HOME and talks to the user's systemd, so it never runs as root. No options.
+#
+# The server that starts at boot has no graphical session, so its global environment has neither DISPLAY nor
+# WAYLAND_DISPLAY and every window and agent shell created later inherits none (xdg-open fails silently, a step that
+# opens a browser exits "no graphical session"). tmux-import-display.service (WantedBy=graphical-session.target) copies
+# the two values from `systemctl --user show-environment` into the server's global environment at login; it starts no
+# server and never replaces a value the server already has (https://github.com/alex-mextner/ubuntu-tweaks/issues/153).
 [source]
 kind = "system"
 root = false
@@ -24,7 +30,7 @@ preview = "install.sh --plan"
 # starts at graphical login instead of at boot. Once the bus is there the unit is the only start path.
 
 [[coverage]]
-match = ["unit:tmux-boot.service", "file:~/.local/bin/tmux-boot"]
+match = ["unit:tmux-boot.service", "file:~/.local/bin/tmux-boot", "unit:tmux-import-display.service", "file:~/.local/bin/tmux-import-display"]
 class = "tracked"
 reason = "written by the tmux-boot module"
 
