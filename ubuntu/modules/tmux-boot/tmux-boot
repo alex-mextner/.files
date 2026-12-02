@@ -46,6 +46,12 @@ fi
 
 tmux new-session -d -s "$session" || { echo "tmux-boot: tmux new-session failed" >&2; exit 1; }
 
+# A start at graphical login (the autostart failover) already has a session: give the server its DISPLAY and
+# WAYLAND_DISPLAY before any window is restored, so they inherit it. At boot there is none yet, and nothing waits for
+# it here: tmux-import-display.service does that when the graphical session is reached.
+importer="${0%/*}/tmux-import-display"
+[ -x "$importer" ] && "$importer" --no-wait
+
 dir=$(resurrect_dir)
 if [ ! -e "$dir/last" ]; then
   echo "tmux-boot: no saved snapshot ($dir/last), the server runs with the one fresh session"

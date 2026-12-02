@@ -1,0 +1,13 @@
+# Managed by ubuntu-tweaks (profile module tmux-boot): the tmux server of tmux-boot.service starts before the graphical
+# login; this gives it the session's DISPLAY and WAYLAND_DISPLAY once the session is there.
+[Unit]
+Description=Give the tmux server the graphical session's DISPLAY and WAYLAND_DISPLAY
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/tmux-import-display
+TimeoutStartSec=60
+
+[Install]
+WantedBy=graphical-session.target
