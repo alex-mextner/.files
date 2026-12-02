@@ -1,13 +1,22 @@
+# managed-by: 3d printer supervise install (do not edit; override with a drop-in)
 [Unit]
-Description=3D printer vision %i on ubuntu-pc (live monitoring, delivery held)
+Description=3D printer vision %i (always on: camera frames, spaghetti / detached part; AI alerts + auto pause)
 Documentation=https://github.com/alex-mextner/3d-cli/blob/main/docs/commands/printer-vision.md
-After=network-online.target
+After=network-online.target hsw-observer-agent.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 Environment=PATH=/home/ultra/xp/3d-cli/.venv/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/ultra/xp/3d-cli/.venv/bin/python /home/ultra/xp/3d-cli/bin/3d printer vision %i --dry-run --verbose
+WorkingDirectory=/home/ultra/xp/3d-cli
+UMask=0077
+ExecStart=/home/ultra/xp/3d-cli/.venv/bin/python /home/ultra/xp/3d-cli/bin/3d printer vision %i
+ExecStopPost=-/home/ultra/xp/3d-cli/.venv/bin/python /home/ultra/xp/3d-cli/bin/3d printer supervise notify-failure %i vision
+MemoryHigh=2G
+MemoryMax=3G
+MemorySwapMax=256M
+TimeoutStopSec=20
 Restart=always
 RestartSec=30
 
