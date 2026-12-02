@@ -49,16 +49,21 @@ The container is `service-failover-autoheal` (compose service of the same name).
 removal (the daemon went away) reports it and exits non-zero instead of claiming it. A host without a docker client has
 nothing to remove, so `autoheal = false` is satisfied there.
 
-A repair run whose query after the first aid fails (a host that does not answer) cannot tell whether the unit is up. It
-writes a file under `~/.local/state/service-failover/recheck/`, and the next scan starts that repair again, because the
-scan itself lists only failed and restart-looping units and would never come back to a unit that first aid left inactive.
+A repair run that has not finished what it started leaves a file under `~/.local/state/service-failover/recheck/` (the
+first aid writes it before it clears the unit's failed state), and the next scan starts that repair again, because the scan
+itself lists only failed and restart-looping units and would never come back to a unit that first aid left inactive. The
+file stays when the run is stopped by its start deadline (`TimeoutStartSec=` of the template), when the query after the first
+aid fails (a host that does not answer: the user is told so as well, without a log line, since the journal is out of reach
+too), and when the session lock defers the run; a run that launched a session, told the user that nothing more will be
+tried, or found the unit healthy removes it. A unit whose name starts with a dot (`.foo.service` is a valid name) is keyed
+with a leading `@` in those state files, so that no glob skips them as hidden files.
 
 ## What the user sees
 
 A failed service used to be silent: every outcome of the repair script was one journal line. When a unit is still down after the first
 aid, `service-failover-repair` now sends a desktop notification (`notify-send`, urgency critical) titled `Service down: <unit>` whose body
 says what became of it (a repair session was launched, another session is running so this one is deferred, the daily cap of sessions is
-reached, the launcher is missing or failed) and gives the unit's own last error line from its journal: only real entries (the `-o short-iso`
+reached, the launcher is missing or failed, the host did not answer after the first aid: that one has no log line) and gives the unit's own last error line from its journal: only real entries (the `-o short-iso`
 timestamp is stripped; `-- No entries --`, ssh errors and hints are no log line, and then the text is `(no log line)`), secrets masked,
 control characters dropped, 300 bytes at most with a split UTF-8 character removed (the notifier refuses invalid UTF-8, and a refused message
 would stay pending for ever), the program's line and not `systemd[...]` bookkeeping. A unit is announced once per `NOTIFY_MIN` minutes
@@ -108,7 +113,9 @@ PC (profile module, `[modules.service-failover] enabled = true` in `machines/ubu
 `ubuntu-tweak apply --commit`, or by hand `bash install.sh` (`--plan`, `--check` are read-only). It writes user files,
 runs `daemon-reload`, enables the scan timer and starts it again when it is enabled but stopped. It restarts nothing: a unit
 takes the new backoff at its next start. A repair run bounds every `systemctl`/`journalctl`/ssh query (30 s) and
-closes its lock descriptor for them, so a hung host cannot keep the one-session lock.
+closes its lock descriptor for them, so a hung host cannot keep the one-session lock. The install holds one lock,
+`~/.cache/service-failover-install.lock`, whatever `XDG_RUNTIME_DIR` is (a login session has one and an ssh session has
+not); an install that cannot create or open it stops before it changes anything.
 
 Odroid, user level, once (no repository checkout there, so copy the module):
 

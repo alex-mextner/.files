@@ -5,8 +5,11 @@ files under a temp dir, and the omp launcher is a stub that only records its arg
     python3 -m unittest discover -s ubuntu/modules/service-failover/tests
 """
 import fcntl
+import itertools
 import os
 import re
+import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -79,6 +82,9 @@ JOURNALCTL = r"""#!/bin/bash
 echo "journalctl $*" >> "$STUB/calls"
 # a hung journal: a child in its own session survives the timeout and must not hold the repair lock
 [ -e "$STUB/journal-hangs" ] && { setsid sleep 6 >/dev/null 2>&1 & exec sleep 6; }
+# a journal that answers until the unit has been restarted and then hangs longer than the test waits: the run is stopped from
+# outside (its unit's start deadline); $STUB/hung says the run got that far
+[ -e "$STUB/journal-hangs-after-restart" ] && grep -q ' restart ' "$STUB/calls" && { : > "$STUB/hung"; exec sleep 8; }
 after=
 for ((i = 1; i <= $#; i++)); do [ "${!i}" = --after-cursor ] && { j=$((i + 1)); after=${!j}; }; done
 if [ -n "$after" ]; then tail -n "+$((after + 1))" "$STUB/journal" 2>/dev/null; exit 0; fi
@@ -206,6 +212,8 @@ class Base(unittest.TestCase):
     def recheck_marker(self, instance):
         # the repair script names it after the sanitized instance plus the checksum of the exact instance
         key = re.sub(r"[^A-Za-z0-9._-]", "_", instance)
+        if key.startswith("."):  # a hidden file would be skipped by every glob over the state directory
+            key = "@" + key
         crc = subprocess.run(["cksum"], input=instance.encode(), capture_output=True, check=True).stdout.split()[0].decode()
         return self.root / "state" / "recheck" / f"{key}.{crc}"
 
@@ -844,6 +852,129 @@ class RepairTest(Base):
         self.assertIn("cannot query the unit after the first aid", result.stdout)
         self.assertEqual(self.launches(), [])
 
+    def test_the_credential_lines_of_197_reach_neither_the_brief_nor_the_notification(self):
+        for n, line in enumerate(("failed to refresh token: Authorization: Bearer short7",
+                                  "error: password: x\tAuthorization: opaqueCredential")):
+            with self.subTest(line=line):
+                self.set_state()
+                (self.stub / "journal").write_text(f"2026-11-11T01:00:0{n}+01:00 pc foo[1]: {line}\n")
+                self.repair(f"unit{n}.service")
+                brief = (self.stub / "brief-sent").read_text()
+                notes = [note for note in self.notifications() if f"unit{n}.service" in note]
+                self.assertEqual(len(notes), 1, notes)
+                for text in (brief, notes[0]):
+                    for secret in ("short7", "opaqueCredential"):
+                        self.assertNotIn(secret, text)
+                    self.assertNotRegex(text, r"password: x\b")
+                self.assertIn("<redacted>", brief)
+
+    # what the first aid leaves behind when the restart did not bring the unit back and the host answers again: inactive
+    # with the crash's own status kept (reset-failed), under a new invocation
+    INACTIVE_AFTER_AID = ("ActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\nInvocationID=new\nExecMainCode=1\nExecMainStatus=1\n"
+                          "Transient=no\nFragmentPath=/home/u/.config/systemd/user/foo.service\n")
+
+    def test_a_run_stopped_by_its_deadline_after_the_first_aid_leaves_its_marker_and_the_next_scan_repairs_the_unit(self):
+        # the unit's start deadline (TimeoutStartSec): SIGTERM first, SIGKILL when the run does not end
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(signal=sig.name):
+                shutil.rmtree(self.root / "state", ignore_errors=True)
+                for name in ("calls", "hung", "brief-sent"):
+                    (self.stub / name).unlink(missing_ok=True)
+                self.set_state()
+                (self.stub / "after-restart").write_text(self.INACTIVE_AFTER_AID)
+                (self.stub / "journal-hangs-after-restart").write_text("")
+                run = subprocess.Popen(["bash", str(REPAIR), "foo.service"], env=self.env, start_new_session=True,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.addCleanup(lambda run=run: os.killpg(run.pid, signal.SIGKILL) if run.poll() is None else None)
+                give_up = time.monotonic() + 15
+                while not (self.stub / "hung").exists() and time.monotonic() < give_up:
+                    time.sleep(0.05)
+                self.assertTrue((self.stub / "hung").exists(), "the run did not get past the first aid")
+                os.killpg(run.pid, sig)
+                run.wait(timeout=15)
+                marker = self.recheck_marker("foo.service")
+                self.assertTrue(marker.exists(), "the deadline took the incident with it")
+                self.assertEqual(self.launches(), [])
+                # the unit is inactive now, so the scan's own listing never reports it: only the marker brings it back
+                (self.stub / "journal-hangs-after-restart").unlink()
+                scan = subprocess.run(["bash", str(SCAN)], capture_output=True, text=True,
+                                      env={**self.env, "SERVICE_FAILOVER_HOSTS": str(self.root / "no-such-hosts")})
+                self.assertIn("systemctl --user start --no-block service-failover-repair@foo.service.service", self.calls(), scan.stdout)
+                self.repair("foo.service")
+                self.assertEqual(len(self.launches()), 1)
+                self.assertFalse(marker.exists())
+
+    def test_an_unreachable_host_after_the_first_aid_queues_a_notification_and_keeps_the_marker(self):
+        self.set_state()
+        (self.stub / "show-fails-after-restart").write_text("")
+        self.repair("odroidn2:system:foo.service")
+        notes = self.notifications()
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("Service down: odroidn2 foo.service", notes[0])
+        self.assertIn("did not answer", notes[0])
+        self.assertTrue(self.recheck_marker("odroidn2:system:foo.service").exists())
+        self.assertEqual(self.launches(), [])
+
+    def test_a_recheck_deferred_by_the_session_lock_keeps_its_marker(self):
+        marker = self.recheck_marker("foo.service")
+        marker.parent.mkdir(parents=True)
+        marker.write_text("foo.service\nold\n")
+        self.set_state(self.INACTIVE_AFTER_AID)  # inactive: the scan's listing would never find it again
+        with open(self.root / "state" / "lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.repair("foo.service")
+        self.assertIn("another repair session is running", result.stdout)
+        self.assertTrue(marker.exists(), "the deferred recheck was forgotten")
+        notes = self.notifications()
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("retried by the next scan", notes[0])
+        self.assertNotIn("restart it by hand", notes[0])  # the marker makes the scan retry it
+        self.repair("foo.service")  # the lock is free again
+        self.assertEqual(len(self.launches()), 1)
+        self.assertFalse(marker.exists())
+        # the same for a run whose own first aid wrote the marker
+        self.set_state()
+        with open(self.root / "state" / "lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.repair("bar.service")
+        self.assertTrue(self.recheck_marker("bar.service").exists())
+
+    def test_a_unit_whose_name_starts_with_a_dot_is_retried_and_announced(self):
+        # `.foo.service` is a valid unit name; a state file named after it would be hidden, and the scan's globs skip hidden files
+        self.set_state()
+        (self.stub / "show-fails-after-restart").write_text("")
+        (self.stub / "notify-down").write_text("")
+        self.repair(".foo.service")
+        state = self.root / "state"
+        markers = list((state / "recheck").iterdir())
+        pending = list((state / "notify" / "pending").iterdir())
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(len(pending), 1)
+        for path in markers + pending:
+            self.assertFalse(path.name.startswith("."), path)
+        self.assertEqual(markers, [self.recheck_marker(".foo.service")])
+        (self.stub / "show-fails").unlink()
+        (self.stub / "notify-down").unlink()
+        scan = subprocess.run(["bash", str(SCAN)], capture_output=True, text=True,
+                              env={**self.env, "SERVICE_FAILOVER_HOSTS": str(self.root / "no-such-hosts")})
+        self.assertIn("systemctl --user start --no-block service-failover-repair@.foo.service.service", self.calls(), scan.stdout)
+        self.assertEqual(len(self.notifications()), 1)  # the scan's flush delivered the message that waited for the desktop
+
+    def test_final_real_time_signals_are_compared_by_number(self):
+        # `systemctl show` names a final signal as RTMIN+N / RTMAX-N and ExecMainStatus is its number; a plain number in the
+        # list is an exit status, never a signal
+        for code, status, listed, final in (
+                (2, 37, "RTMIN+3", True), (2, 37, "SIGRTMIN+3", True), (2, 37, "75 RTMIN+3 SIGHUP", True), (2, 37, "RTMIN+4", False),
+                (2, 63, "RTMAX-1", True), (2, 64, "RTMAX", True), (2, 63, "RTMAX-2", False), (2, 15, "TERM", True), (2, 15, "SIGTERM", True),
+                (2, 37, "37", False), (1, 37, "RTMIN+3", False), (1, 75, "75", True), (3, 37, "RTMIN+3", True)):
+            with self.subTest(code=code, status=status, listed=listed):
+                shutil.rmtree(self.root / "state", ignore_errors=True)
+                (self.stub / "calls").unlink(missing_ok=True)
+                self.set_state(FAILED_STATE + f"ExecMainCode={code}\nExecMainStatus={status}\nRestartPreventExitStatus={listed}\n")
+                result = self.repair("foo.service")
+                self.assertEqual("which the unit declares final" in result.stdout, final, result.stdout)
+                self.assertEqual(len(self.launches()), 0 if final else 1)
+
     def test_a_unit_whose_state_could_not_be_read_after_first_aid_is_looked_at_again_by_the_scan(self):
         # the incident must not be lost: first aid may have left the unit inactive, and the scan lists only failed and looping units
         self.set_state()
@@ -910,6 +1041,150 @@ class RepairTest(Base):
         # the child that outlived the timeout (a new session, still sleeping) must not hold the one-session lock
         with open(self.root / "state" / "lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+class RedactTest(unittest.TestCase):
+    """redact() of bin/service-failover-repair on its own (the function is cut out of the script): the only barrier between
+    a failed service's journal text and the AI session and desktop notification it is sent to."""
+
+    # Fake secrets of the shapes that slipped through a length or character gate: one to six characters, base64 padding,
+    # a colon inside or at the end, a long one. Each set is (a, b, c): the templates use one to three credentials on a line.
+    SECRET_SETS = (
+        ("Zq7", "Wv3kP2", "Rt5y"),
+        ("q9Xk2-_.", "Bn8m", "Hj6/+="),
+        ("Mk4dGVzdA==", "Fp2:Cd1", "Yu3"),
+        ("Lm4n" + "opqrstuvwx" + "123456", "Qa1sw2de3fr4", "Vb9nm8kl7"),
+        ("Pq8x:", "Zk3:", "Mn2:"),
+    )
+    JWT = ".".join(["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiJ0ZXN0LXVzZXIifQ", "c2lnbmF0" + "dXJlLXZhbHVl"])
+    JWT_UNSIGNED = "eyJ" + "hbGciOiJub25lIn0" + ".e30."
+    # every line holds credentials that must not survive; {a}, {b}, {c} are filled from SECRET_SETS, {jwt} from the JWTs
+    SECRET_LINES = (
+        # the two lines of #197, which the first version of the rule order let through
+        "failed to refresh token: Authorization: Bearer {a}",
+        "password: {a}\tAuthorization: {b}",
+        # a Bearer token of any length, with or without a label in front of it
+        "Bearer {a}", "bearer {a}", "BEARER\t{a}", "token: Bearer {a}", "Authorization: Bearer {a}", "authorization=Bearer {a}",
+        "Proxy-Authorization:\tBearer {a}", "error: refresh token Authorization: Bearer {a} (cached)",
+        # an Authorization value of any scheme, whatever separates the label from it
+        "Authorization: Negotiate {a}", "Authorization: SSWS {a} and more", "Authorization: {a}", "authorization:\t{a}",
+        "Authorization = {a}", "Authorization:\t\tBasic {a}", "Authorization: Custom-Scheme {a} trailing",
+        '{{"Authorization": "SSWS {a}", "x": 1}}', '{{"authorization":"Bearer {a}"}}', "authorization='Custom {a}' end",
+        r'{{\"Authorization\":\"Bearer {a}\"}}',
+        # passwords: separators, flags, quoting, escaped JSON
+        "password: {a}", "password:\t{a}", "password:  \t {a}", "password={a}", "password =\t{a}", "PASSWORD:{a}", "passwd={a}",
+        "--password {a}", "--password={a}", "db_password: {a} rest", "client_secret={a}&grant=x", "api-key: {a}", "API_KEY={a}",
+        'password="{a}"', "password='{a}'", 'password: "{a} {b}"', '{{"password": "{a} {b}"}}', "token: ' {a} {b} '",
+        'password:\t"{a}"', 'password = "{a}"', 'password="{a}', r'{{\"password\":\"{a}\"}}', 'x {{"access_token":"{a}"}} y',
+        # several credentials on one line, in every combination of the shapes above
+        "password={a} token={b}", "token: password: {a}", "password: {a}\tapi_key: {b}", "secret={a};password={b}",
+        'Authorization: Bearer {a}, password="{b}"', "password: {a} Authorization: Bearer {b}", "Authorization: Bearer {a}\tpassword:\t{b}",
+        "token={a} Authorization: {b} secret={c}", "password: {a}\tAuthorization: {b}\ttoken: {c}", "token: Bearer {a} password: {b}",
+        # a credential that ends in a colon is not the label of the next pair, and a label is not a credential
+        "password={a} next=ok", "token: {a}", "password: {a} rest of the line", "secret={a}", "token: password: {a}",
+        # a quoted credential after an Authorization value, with whitespace or an equals sign in front of its quote
+        'Authorization: Bearer {a} password = "{b}"', "Authorization: Bearer {a} token: '{b}'", 'Authorization: Bearer {a} secret="{b}" end',
+        # a label that another rule would consume must not hide its pair's value: Bearer/Basic/scheme words followed by a name,
+        # an Authorization header inside a JSON string followed by another field, escaped quotes around several words
+        "Invalid Bearer token: {a}", "Bearer token {a}", "Bearer secret: {a}", "token_type: bearer access_token: {a}",
+        "failed to refresh bearer token: {a}", "basic password: {a}", "Basic credentials: {a}", "token: Negotiate password: {a}",
+        "token=Negotiate password: {a}", "credential=Digest api_key: {a} tail", 'token: password: \\"{a} {b}\\"',
+        '{{"msg":"Authorization: Bearer {a}","password":"{b},{c}"}}', '{{"message": "Authorization: {a}", "password": "\'{b}"}}',
+        r'{{\"password\":\"{a} {b}\"}}', r'{{\"msg\":\"Authorization: {a}\",\"token\":\"{b} {c}\"}}',
+        # OAuth parameters
+        'Authorization: OAuth oauth_token="{a}", oauth_nonce="{b}"',
+        'Authorization: OAuth oauth_consumer_key="{a}", oauth_token="{b}", oauth_signature="{c}"',
+        "oauth_token={a}&oauth_token_secret={b}", 'OAuth oauth_token="{a}", oauth_signature="{b}"',
+        # credentials of other shapes the module always masked
+        "https://user:{a}@host/path", "X-Api-Key: {a}", "X-Auth-Token: {a} end",
+        # whole JWTs, in any position
+        "see {jwt} here", "Cookie: session={jwt} end", '{{"jwt":"{jwt}"}}', "Authorization: {jwt}", "token: {jwt}", "{jwt_unsigned} (unsigned)",
+    )
+    # text that holds nothing secret and must stay as it is
+    PLAIN_LINES = (
+        "2026-11-11T01:36:44+01:00 pc wireplumber[8331]: failed to load components: Failed to locate module libxdg-desktop-portal",
+        "Started foo.service - Foo Daemon.", "connect to 10.0.0.1:8787 refused (os error 111)",
+        "foo.service: Main process exited, code=exited, status=78/CONFIG", f"exec {LONG_PATH} failed", "user=bob logged in from 10.0.0.2",
+        "Authorization: Digest {x}, realm=keep".format(x="Zq7"), "retry in 5 s, attempt=3 of 10",
+    )
+
+    @staticmethod
+    def redact(text):
+        function = re.search(r"^redact\(\) \{\n.*?^\}\n", REPAIR.read_text(), re.S | re.M).group(0)
+        result = subprocess.run(["bash", "-c", function + "\nredact"], input=text, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    def filled(self, sets=None):
+        for template in self.SECRET_LINES:
+            for a, b, c in sets or self.SECRET_SETS:
+                line = template.format(a=a, b=b, c=c, jwt=self.JWT, jwt_unsigned=self.JWT_UNSIGNED)
+                used = [s for s, token in ((a, "{a}"), (b, "{b}"), (c, "{c}")) if token in template]
+                if "{jwt}" in template:
+                    used += self.JWT.split(".")
+                if "{jwt_unsigned}" in template:
+                    used += [self.JWT_UNSIGNED.split(".")[0]]
+                yield line, used
+
+    def test_a_short_bearer_after_a_secret_label_is_masked(self):
+        # the label of the Authorization header was consumed by the generic secret-name rule, and the Bearer rule wants 8 characters
+        out = self.redact("failed to refresh token: Authorization: Bearer short7\n")
+        self.assertNotIn("short7", out)
+        self.assertEqual(out, "failed to refresh token: <redacted>\n")
+
+    def test_a_credential_is_masked_whatever_stands_in_front_of_or_behind_it(self):
+        # the property whose failure the first versions of this function kept showing: a rule that hides one pair must not
+        # take the label of the pair next to it, so the sum of two lines hides at least what each of them hides
+        before, after = list(self.filled(self.SECRET_SETS[:1])), list(self.filled(self.SECRET_SETS[1:2]))
+        joined = [(left + joiner + right, [*left_secrets, *right_secrets])
+                  for (left, left_secrets), (right, right_secrets) in itertools.product(before, after) for joiner in (" ", "\t")]
+        masked = self.redact("".join(line + "\n" for line, _ in joined)).split("\n")
+        leaks = [(line, out) for (line, secrets), out in zip(joined, masked) if any(secret in out for secret in secrets)]
+        self.assertEqual(leaks[:5], [], f"{len(leaks)} of {len(joined)} joined lines leak a credential")
+
+    def test_a_password_and_an_authorization_value_separated_by_a_tab_are_both_masked(self):
+        out = self.redact("password: x\tAuthorization: opaqueCredential\n")
+        self.assertNotIn("opaqueCredential", out)
+        self.assertEqual(out, "password: <redacted>\tAuthorization: <redacted>\n")
+
+    def test_no_credential_survives_in_any_shape_or_combination(self):
+        lines = list(self.filled())
+        out = self.redact("".join(line + "\n" for line, _ in lines)).split("\n")
+        self.assertEqual(len(out), len(lines) + 1)  # one output line per input line
+        for (line, secrets), masked in zip(lines, out):
+            with self.subTest(line=line):
+                for secret in secrets:
+                    self.assertNotIn(secret, masked)
+
+    def test_text_that_holds_no_credential_is_left_alone(self):
+        for line in self.PLAIN_LINES:
+            with self.subTest(line=line):
+                masked = self.redact(line + "\n")
+                if line.startswith("Authorization: Digest"):
+                    self.assertIn("realm=keep", masked)  # the next field after the comma is not part of the credential
+                    continue
+                self.assertEqual(masked, line + "\n")
+
+    def test_every_label_separator_and_value_form_combination_masks_its_value_and_the_pair_after_it(self):
+        labels = ("password", "passwd", "token", "access_token", "secret", "client_secret", "api_key", "api-key", "apikey", "credential",
+                  "oauth_token", "oauth_signature", "Authorization", "Proxy-Authorization", "X-Api-Key", "PASSWORD")
+        separators = (": ", ":", "=", " = ", ":\t", "\t=\t", "  :  ", ":\t\t")
+        forms = ("{v}", '"{v}"', "'{v}'", '"{v} and {v}2"', r'\"{v}\"', "Bearer {v}", "Negotiate {v}", "{v}:", '"{v}" tail', "{v} tail")
+        cases = []
+        for label, separator, form in itertools.product(labels, separators, forms):
+            for n, joiner in enumerate((" ", "\t", ", ", "; ")):
+                first, second = f"Zq{len(cases)}a", f"Wv{len(cases)}b"
+                # the pair after the first one: a plain password, or an Authorization value
+                follower = f"password: {second}" if n % 2 == 0 else f"Authorization: Bearer {second}"
+                cases.append((f"{label}{separator}{form.format(v=first)}{joiner}{follower}", (first, f"{first}2", second)))
+        masked = self.redact("".join(line + "\n" for line, _ in cases)).split("\n")
+        leaks = [(line, out) for (line, secrets), out in zip(cases, masked) if any(secret in out for secret in secrets if secret in line)]
+        self.assertEqual(leaks[:5], [], f"{len(leaks)} of {len(cases)} lines leak a credential")
+
+    def test_masking_twice_changes_nothing(self):
+        text = "".join(line + "\n" for line, _ in self.filled())
+        once = self.redact(text)
+        self.assertEqual(self.redact(once), once)
 
 
 class ScanTest(Base):
@@ -1008,6 +1283,7 @@ class InstallTest(Base):
 
     def run_install(self, *args, config=None, **extra_env):
         env = {**self.env, **self.dirs, **extra_env}
+        env = {name: value for name, value in env.items() if value is not None}  # an extra value of None unsets the variable
         if config is not None:
             env["UBUNTU_TWEAK_MODULE_CONFIG"] = config
         return subprocess.run(["bash", str(INSTALL), *args], capture_output=True, text=True, env=env)
@@ -1365,6 +1641,34 @@ class InstallTest(Base):
         self.assertEqual(self.run_install("--check", config='{"autoheal": false}', **env).returncode, 0)
         self.assertEqual(self.run_install(config='{"autoheal": false}', **env).returncode, 0)
         self.assertEqual([c for c in self.calls() if c.startswith("docker")], [])
+
+    def test_installers_with_different_runtime_dirs_exclude_each_other(self):
+        # a login (systemd user environment) and an ssh session see different XDG_RUNTIME_DIR values, but one HOME
+        lock = self.root / "home" / ".cache" / "service-failover-install.lock"
+        lock.parent.mkdir(parents=True)
+        for runtime in (None, str(self.root / "run-a"), str(self.root / "run-b")):
+            with self.subTest(xdg_runtime_dir=runtime), open(lock, "w") as held:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = self.run_install(SERVICE_FAILOVER_INSTALL_LOCK=None, XDG_RUNTIME_DIR=runtime, SERVICE_FAILOVER_INSTALL_LOCK_WAIT="1")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("another install of this module holds", result.stderr)
+                self.assertFalse((self.root / "u").exists())
+
+    def test_an_install_whose_lock_cannot_be_created_changes_nothing(self):
+        parent_is_a_file = self.root / "not-a-directory"
+        parent_is_a_file.write_text("")
+        lock_is_a_directory = self.root / "directory.lock"
+        lock_is_a_directory.mkdir()
+        for why, lock in (("the lock directory cannot be created", parent_is_a_file / "install.lock"),
+                          ("the lock file cannot be opened", lock_is_a_directory)):
+            with self.subTest(why):
+                result = self.run_install(SERVICE_FAILOVER_INSTALL_LOCK=str(lock))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("cannot take the install lock", result.stderr)
+                self.assertIn("nothing was changed", result.stderr)
+                for directory in ("u", "b", "c", "etc"):
+                    self.assertFalse((self.root / directory).exists(), directory)
+                self.assertEqual([c for c in self.calls() if " enable " in c or " daemon-reload" in c], [])
 
 
 if __name__ == "__main__":
