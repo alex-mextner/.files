@@ -57,6 +57,11 @@ chats_glide = [
 [modules.passwords-app]
 apple_id = "invntrm@ya.ru"
 
+# SolidCraft 3D CAD (profile module solidcraft): the AppImage of the release pinned in the module's pin.conf, its launcher, icons and
+# solidcraft-cli wrapper. Off by default; the dock favorite for it is in settings/ubuntu-desktop.ini of this overlay.
+[modules.solidcraft]
+enabled = true
+
 # Laptop parity (the laptop `home` had these GNOME extensions enabled; modules live in the engine).
 [modules.gsconnect]
 enabled = true

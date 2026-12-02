@@ -1,0 +1,34 @@
+description = "SolidCraft 3D CAD: the AppImage of a pinned GitHub release (version and SHA-256 in pin.conf) in ~/Applications, with its launcher, icons and solidcraft-cli wrapper written without a GUI first start"
+enabled = false   # machine opt-in (machines/ubuntu-pc/machine.toml): the dock favorite of the same machine points at this launcher
+order = 150       # after the other profile modules; needs nothing but curl
+
+# User level: everything lands in $HOME, so the installer never runs as root. It downloads only when the AppImage is
+# missing or is not the pinned release, and refuses (changes nothing) when the download does not match the pinned SHA-256.
+# The old Chrome web-app (PWA) variant of SolidCraft was removed on purpose and must not come back: the check reports
+# a chrome-*.desktop named SolidCraft as drift and the installer removes it.
+[source]
+kind = "system"
+root = false
+install = "install.sh"
+check = "install.sh --check"
+preview = "install.sh --plan"
+
+[[coverage]]
+match = [
+  "file:~/Applications/SolidCraft.AppImage",
+  "file:~/.local/share/applications/io.tangencylabs.solidcraft.desktop",
+  "file:~/.local/share/icons/hicolor/*/apps/io.tangencylabs.solidcraft.png",
+  "file:~/.local/bin/solidcraft-cli",
+]
+class = "tracked"
+reason = "installed by the solidcraft module (install.sh): the pinned AppImage, and the launcher, icons and wrapper the AppImage would write at its first start"
+
+[[coverage]]
+match = ["file:~/.local/share/solidcraft"]
+class = "excluded"
+reason = "SolidCraft's own state: preferences (app.ron), crash reports, the autosave recovery folder and the control socket; designs are the user's files elsewhere"
+
+[[coverage]]
+match = ["file:~/.local/share/solidcraft-reset-backup-*"]
+class = "excluded"
+reason = "the owner's backup of the launchers and icons of the removed Chrome web-app (PWA) variant of SolidCraft, made when it was replaced by the AppImage; delete it when it is no longer wanted"
