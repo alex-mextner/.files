@@ -4,6 +4,7 @@ Nothing touches the real network, the real systemd or the real $HOME. The "relea
 whose digest is written into a test pins file, so the real verification code runs: a wrong digest is refused for real.
 """
 
+import base64
 import hashlib
 import http.client
 import http.server
@@ -816,7 +817,7 @@ class ShimLog(ShimHarness, unittest.TestCase):
     def settle(self):
         time.sleep(0.4)  # several flush intervals: nothing more is coming
 
-    def test_a_chatgpt_shaped_sequence_is_logged_compactly_and_leaks_nothing(self):
+    def test_a_chatgpt_shaped_sequence_without_a_known_client_is_logged_compactly_unverified_and_leaks_nothing(self):
         for path in ("/.well-known/oauth-protected-resource", "/.idp/token", "/.idp/auth", "/mcp"):
             self.upstream.routes[path] = (200, {}, b"ok")
         ua_oauth = {"User-Agent": "openai-connectors-oauth/9.8.7-ua (+https://openai.com)"}
@@ -834,11 +835,11 @@ class ShimLog(ShimHarness, unittest.TestCase):
         self.assertEqual(
             summary,
             [
-                ("200", "GET", "/.well-known/oauth-protected-resource/mcp", "openai-connectors-oauth", None, None),
-                ("200", "POST", "/.idp/token", "openai-connectors-oauth", None, None),
-                ("200", "POST", "/mcp", "openai-mcp", " rpc=initialize", None),
-                ("200", "POST", "/mcp", "openai-mcp", " rpc=tools/list", None),
-                ("200", "POST", "/mcp", "openai-mcp", " rpc=tools/call", " tool=get_config"),
+                ("200", "GET", "/.well-known/oauth-protected-resource/mcp", "unverified", None, None),
+                ("200", "POST", "/.idp/token", "unverified", None, None),
+                ("200", "POST", "/mcp", "unverified", " rpc=initialize", None),
+                ("200", "POST", "/mcp", "unverified", " rpc=tools/list", None),
+                ("200", "POST", "/mcp", "unverified", " rpc=tools/call", " tool=get_config"),
             ],
         )
         text = slurp(self.log)
@@ -846,6 +847,131 @@ class ShimLog(ShimHarness, unittest.TestCase):
             self.assertNotIn(secret, text, secret)
         self.assertEqual(stat.S_IMODE(os.stat(self.log).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(self.log_dir).st_mode), 0o700)
+
+    # ---- client label: the User-Agent counts only when the registered client of the token agrees ----
+
+    REDIRECT_CHATGPT = "https://chatgpt.com/connector_platform_oauth_redirect"
+    UA_CHATGPT = {"User-Agent": "openai-mcp/1.0.0"}
+
+    def register(self, client_id, redirect_uris, headers=None):
+        self.upstream.routes["/.idp/register"] = (201, {"Content-Type": "application/json"}, json.dumps({"client_id": client_id, "redirect_uris": redirect_uris}).encode())
+        res, _ = self.request("POST", "/.idp/register", json.dumps({"redirect_uris": redirect_uris}).encode(), {"Content-Type": "application/json", **(headers or {})})
+        self.assertEqual(res.status, 201)
+
+    def issue_token(self, client_id, jti, headers=None):
+        """The token step: the client posts its client_id, the proxy answers with a JWT carrying only a jti (as mcp-auth-proxy does)."""
+        payload = base64.urlsafe_b64encode(json.dumps({"jti": jti, "aud": [EXTERNAL]}).encode()).rstrip(b"=").decode()
+        token = f"eyJhbGciOiJSUzI1NiJ9.{payload}.c2lnbmF0dXJl"
+        self.upstream.routes["/.idp/token"] = (200, {"Content-Type": "application/json"}, json.dumps({"access_token": token, "token_type": "bearer"}).encode())
+        res, _ = self.request("POST", "/.idp/token", f"grant_type=authorization_code&code=SECRETCODE&client_id={client_id}".encode(), {"Content-Type": "application/x-www-form-urlencoded", **(headers or {})})
+        self.assertEqual(res.status, 200)
+        return token
+
+    def mcp_call(self, token, headers):
+        self.upstream.routes["/mcp"] = (200, {}, b"ok")
+        self.request("POST", "/mcp", rpc_body("tools/list"), {"Authorization": f"Bearer {token}", **headers})
+
+    def labels(self, expected):
+        return [line.split(" client=")[1].split()[0] for line in self.lines(expected)]
+
+    def test_a_token_of_a_chatgpt_registered_client_keeps_the_user_agent_label_on_every_step_it_authenticates(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT], self.UA_CHATGPT)
+        token = self.issue_token("cid-chatgpt", "jti-1", self.UA_CHATGPT)
+        self.mcp_call(token, self.UA_CHATGPT)
+        self.assertEqual(self.labels(3), ["unverified", "openai-mcp", "openai-mcp"], "registration is open to anyone, so it is never verified")
+
+    def test_a_forged_openai_user_agent_with_a_token_of_a_localhost_client_is_unverified(self):
+        self.register("cid-local", ["http://localhost:8080/cb"])
+        token = self.issue_token("cid-local", "jti-local", self.UA_CHATGPT)
+        self.mcp_call(token, self.UA_CHATGPT)
+        self.assertEqual(self.labels(3), ["unverified"] * 3)
+
+    def test_the_token_of_a_chatgpt_client_does_not_label_a_caller_whose_user_agent_is_not_openai(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        token = self.issue_token("cid-chatgpt", "jti-1")
+        self.mcp_call(token, {"User-Agent": "curl/8.5.0"})
+        self.assertEqual(self.labels(3)[2], "unverified")
+
+    def test_a_forged_or_unknown_token_is_never_verified_even_when_the_upstream_answers_200(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        forged = "eyJhbGciOiJub25lIn0." + base64.urlsafe_b64encode(json.dumps({"jti": "never-issued", "client_id": "cid-chatgpt"}).encode()).rstrip(b"=").decode() + ".x"
+        self.mcp_call(forged, self.UA_CHATGPT)
+        self.mcp_call("not-a-jwt", self.UA_CHATGPT)
+        self.assertEqual(self.labels(3)[1:], ["unverified", "unverified"])
+
+    def test_a_401_never_gets_a_verified_label(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        token = self.issue_token("cid-chatgpt", "jti-1")
+        self.upstream.routes["/mcp"] = (401, {}, b"no")
+        self.request("POST", "/mcp", rpc_body("tools/list"), {"Authorization": f"Bearer {token}", **self.UA_CHATGPT})
+        line = self.lines(3)[2]
+        self.assertIn(" 401 POST /mcp ", line)
+        self.assertIn("client=unverified", line)
+
+    def test_a_redirect_host_that_only_contains_chatgpt_com_is_not_chatgpt(self):
+        for n, uri in enumerate(("https://chatgpt.com.evil.example/cb", "https://evilchatgpt.com/cb", "https://chatgpt.com@evil.example/cb", "http://chatgpt.com/cb", self.REDIRECT_CHATGPT + "", )):
+            self.register(f"cid-{n}", [uri] if n < 4 else [self.REDIRECT_CHATGPT, "https://evil.example/cb"])
+            self.mcp_call(self.issue_token(f"cid-{n}", f"jti-{n}", self.UA_CHATGPT), self.UA_CHATGPT)
+        self.assertEqual(set(self.labels(15)), {"unverified"})
+
+    def test_the_client_tables_stay_bounded_drop_the_oldest_and_hold_no_secrets(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        token = self.issue_token("cid-chatgpt", "jti-1")
+        for n in range(80):
+            self.register(f"filler-{n}", ["http://localhost/cb"])
+        for n in range(300):
+            self.issue_token("filler-79", f"filler-jti-{n}")
+        self.proc.terminate()  # the shim writes its tables when it is stopped, not only after the debounce
+        self.proc.wait()
+        state_file = os.path.join(self.log_dir, "clients.json")
+        self.assertEqual(stat.S_IMODE(os.stat(state_file).st_mode), 0o600)
+        saved = json.loads(slurp(state_file))
+        self.assertLessEqual(len(saved["clients"]), 64)
+        self.assertLessEqual(len(saved["tokens"]), 256)
+        for secret in ("SECRETCODE", "chatgpt.com", "eyJ", "signature"):
+            self.assertNotIn(secret, slurp(state_file))
+        before = len(slurp(self.log).splitlines())
+        self.start_shim(LOG_FILE=self.log, **self.LOG_ENV)
+        self.mcp_call(token, self.UA_CHATGPT)
+        self.assertEqual(self.labels(before + 1)[-1], "unverified", "the oldest token and client were dropped to keep the tables bounded")
+
+    def test_a_token_issued_before_a_restart_is_still_recognised_after_it(self):
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        token = self.issue_token("cid-chatgpt", "jti-1")
+        self.proc.terminate()
+        self.proc.wait()
+        self.start_shim(LOG_FILE=self.log, **self.LOG_ENV)
+        self.mcp_call(token, self.UA_CHATGPT)
+        self.assertEqual(self.labels(3)[-1], "openai-mcp")
+
+    def test_a_token_request_that_is_not_a_plain_public_client_exchange_attributes_the_token_to_nobody(self):
+        self.register("cid-local", ["http://localhost/cb"])
+        self.register("cid-chatgpt", [self.REDIRECT_CHATGPT])
+        local = base64.b64encode(b"cid-local:").decode()
+        cases = [
+            ({"Authorization": f"basic {local}", "Content-Type": "application/x-www-form-urlencoded"}, b"client_id=cid-chatgpt"),  # lowercase scheme
+            ({"Authorization": f"Basic {base64.b64encode(b'cid-chatgpt').decode()}", "Content-Type": "multipart/form-data; boundary=b"}, b"--b\r\nContent-Disposition: form-data; name=client_id\r\n\r\ncid-local\r\n--b--\r\n"),  # no colon: the proxy ignores it
+            ({"Authorization": f"Basic {base64.b64encode(b'cid-chatgpt:').decode()}", "Content-Type": "application/x-www-form-urlencoded"}, b"client_id=cid-chatgpt"),  # even an agreeing Basic header
+            ({"Authorization": "Basic !!notbase64!!", "Content-Type": "application/x-www-form-urlencoded"}, b"client_id=cid-chatgpt"),
+            ({"Authorization": f"Basic {local}", "Content-Type": "multipart/form-data; boundary=b"}, b"--b\r\nContent-Disposition: form-data; name=x\r\n\r\nx&client_id=cid-chatgpt&x=\r\n--b--\r\n"),
+            ({"Content-Type": "multipart/form-data; boundary=b"}, b"--b\r\nContent-Disposition: form-data; name=client_id\r\n\r\ncid-chatgpt\r\n--b--\r\n"),
+        ]
+        for n, (headers, body) in enumerate(cases):
+            payload = base64.urlsafe_b64encode(json.dumps({"jti": f"jti-x{n}"}).encode()).rstrip(b"=").decode()
+            token = f"eyJhbGciOiJSUzI1NiJ9.{payload}.c2ln"
+            self.upstream.routes["/.idp/token"] = (200, {"Content-Type": "application/json"}, json.dumps({"access_token": token}).encode())
+            self.request("POST", "/.idp/token", body, {**headers, **self.UA_CHATGPT})
+            self.mcp_call(token, self.UA_CHATGPT)
+        self.assertEqual(set(self.labels(2 + 2 * len(cases))[2:]), {"unverified"})
+
+    def test_a_change_made_while_a_save_is_running_is_written_when_the_shim_stops(self):
+        self.register("cid-a", [self.REDIRECT_CHATGPT])
+        time.sleep(1.1)  # the debounced save of the first change runs now
+        self.register("cid-b", [self.REDIRECT_CHATGPT])
+        self.proc.terminate()
+        self.proc.wait()
+        saved = json.loads(slurp(os.path.join(self.log_dir, "clients.json")))
+        self.assertEqual(sorted(saved["clients"]), ["cid-a", "cid-b"])
 
     def test_every_authenticated_mcp_call_and_oauth_step_is_logged_but_noise_collapses(self):
         for path in ("/.well-known/oauth-protected-resource", "/mcp", "/.idp/token", "/favicon.ico"):

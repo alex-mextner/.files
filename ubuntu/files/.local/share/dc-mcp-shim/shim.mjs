@@ -14,6 +14,8 @@
 // B. It writes a small access log, to answer "did ChatGPT's requests reach this computer, and which tool ran" later.
 //    One line per request, space separated:
 //      <ISO time> <status> <method> <path without query> <latency>ms client=<kind> [rpc=<method>[,..]] [tool=<name>[,..]] [suppressed=<n>]
+//    client=<kind> is a label the caller cannot choose, see "Client label" below: the User-Agent kind, but only when a second signal
+//    agrees, otherwise client=unverified.
 //    What is NEVER written: query strings (OAuth codes and state live there), request or response bodies, tool arguments,
 //    Authorization headers, cookies, passwords, tokens, the full User-Agent (only a short kind: the product token of an
 //    openai/chatgpt agent such as openai-mcp, else browser, curl, other). For POST /mcp only the JSON-RPC `method` and, for
@@ -28,6 +30,32 @@
 //    (disk full, EACCES) never touches request handling: lines are dropped and counted, one warning goes to stderr, and a
 //    recovery is reported once. Journal output of this process: start, stop, upstream errors (at most one per minute).
 //
+// Client label (client=): the User-Agent is whatever the caller sends, so it alone proves nothing. A line gets its User-Agent kind
+//    (openai-mcp, ...) only when ALL of these hold, otherwise client=unverified:
+//      1. the User-Agent names an OpenAI agent (product token openai* or chatgpt*);
+//      2. the request carries a credential the proxy has accepted: POST /mcp with a Bearer token, or POST /.idp/token with an
+//         authorization code; the upstream status is 2xx or 3xx (a 401/403 never gets a verified label: a forged or expired
+//         token is rejected by mcp-auth-proxy, which does ALL authentication; this shim authenticates nothing);
+//      3. that credential belongs to an OAuth client that was registered (POST /.idp/register) with only https redirect URIs
+//         under chatgpt.com or openai.com. For a /mcp call the client comes from the token: /.idp/token responses are watched, and
+//         the `jti` claim of each issued access token (read from the JWT payload by base64 decoding only, never trusted for
+//         auth: it is looked up in the table below and a forged value matches nothing) is remembered with the client_id the token
+//         request named. The token request's client_id is read from its form body or Basic header.
+//    Trust assumption, stated plainly: the redirect URI a client registers is the place the proxy sends the authorization code,
+//    and a code is only issued after the owner's password login. So a token of a chatgpt.com-registered client was handed to
+//    chatgpt.com unless the password holder (the owner) scripted the flow. Dynamic client registration itself is open to anyone,
+//    so the registration step is never verified, and neither are unauthenticated lines (discovery, /.idp/auth).
+//    Headers that reach this shim are not used as a signal: Cloudflare overwrites cf-connecting-ip, cf-ipcountry and cf-ray at its
+//    edge and appends to x-forwarded-for, but a caller that skips the tunnel (a request straight to 127.0.0.1) sets them freely,
+//    and the User-Agent is always caller supplied.
+//    Remembered: at most MAX_CLIENTS clients (client_id -> "openai" | "other") and MAX_TOKENS token ids (jti -> client_id), oldest
+//    dropped first, in <dir of LOG_FILE>/clients.json (mode 0600), so a restart keeps them. No secrets: the redirect URIs, the
+//    tokens and the codes are not stored, only the class of the redirect hosts and public identifiers. A token issued before this
+//    table existed (or a restart that lost the file), and a connector that registered before this shim learned to watch
+//    registrations, is labelled unverified until its client registers again (reconnecting the connector in ChatGPT does that). A token
+//    request names its client only as a public client: a urlencoded body with client_id and no Authorization header; anything else
+//    (Basic in any form, multipart, unreadable) is attributed to nobody.
+//
 // Configuration (environment, written by the dc-mcp unit from ~/.config/dc-mcp.env, nothing hardcoded here):
 //   EXTERNAL_URL   required: public https URL of the connector, e.g. https://dc-mcp.example.com
 //   LISTEN_PORT    loopback port this shim listens on (the tunnel points here)   default 8767
@@ -37,6 +65,7 @@
 //   LOG_MAX_KIB    rotate when the file would pass this size                     default 2048
 //   LOG_KEEP       rotated files kept                                            default 3
 //   LOG_FLUSH_MS   how often buffered lines are written (the tests set it low)    default 1000
+// (clients.json sits next to LOG_FILE; without LOG_FILE nothing is remembered, nothing is labelled)
 // The size cap is checked once per batch, so a file can pass it by one batch (at most about 32 KiB).
 import fs from 'node:fs';
 import http from 'node:http';
@@ -191,6 +220,129 @@ function clientKind(userAgent) {
   return 'other';
 }
 
+// ---- verified client label -----------------------------------------------------------------------------------------------
+
+const MAX_CLIENTS = 64;
+const MAX_TOKENS = 256;
+const CAPTURE_MAX_BYTES = 16 * 1024;
+const OPENAI_HOSTS = ['chatgpt.com', 'openai.com'];
+const SAFE_ID = /^[A-Za-z0-9_.-]{1,128}$/;
+const REGISTER_PATH = '/.idp/register';
+const TOKEN_PATH = '/.idp/token';
+const CLIENTS_FILE = process.env.LOG_FILE ? path.join(path.dirname(process.env.LOG_FILE), 'clients.json') : '';
+
+const clients = new Map(); // client_id -> 'openai' | 'other': where the client's redirect URIs point
+const tokens = new Map(); // access token jti -> client_id
+
+function loadClients() {
+  if (!CLIENTS_FILE) return;
+  try {
+    const saved = JSON.parse(fs.readFileSync(CLIENTS_FILE, 'utf8'));
+    for (const [id, kind] of Object.entries(saved.clients || {})) if (SAFE_ID.test(id) && (kind === 'openai' || kind === 'other')) clients.set(id, kind);
+    for (const [jti, id] of Object.entries(saved.tokens || {})) if (SAFE_ID.test(jti) && SAFE_ID.test(id)) tokens.set(jti, id);
+  } catch { /* none yet, or unreadable: start empty */ }
+}
+loadClients();
+
+let saveTimer = null;
+let rev = 0; // bumped by every change of the tables
+let savedRev = 0; // the rev the file on disk holds
+let writing = Promise.resolve(); // the debounced writes run one after the other
+const snapshot = () => JSON.stringify({ clients: Object.fromEntries(clients), tokens: Object.fromEntries(tokens) });
+async function writeTables() {
+  const at = rev;
+  const tmp = `${CLIENTS_FILE}.tmp`;
+  try {
+    await fs.promises.mkdir(path.dirname(CLIENTS_FILE), { recursive: true, mode: 0o700 });
+    await fs.promises.writeFile(tmp, snapshot(), { mode: 0o600 });
+    await fs.promises.rename(tmp, CLIENTS_FILE);
+    savedRev = at;
+  } catch { /* the label then starts empty after a restart: lines say unverified, nothing else changes */ }
+}
+function scheduleSave() {
+  rev += 1;
+  if (!CLIENTS_FILE || saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; writing = writing.then(writeTables); }, 1000);
+  saveTimer.unref();
+}
+async function saveNow() { // on exit: wait for the write in progress, then write whatever changed after it
+  if (!CLIENTS_FILE) return;
+  await writing;
+  if (savedRev === rev) return;
+  try {
+    fs.mkdirSync(path.dirname(CLIENTS_FILE), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(`${CLIENTS_FILE}.tmp`, snapshot(), { mode: 0o600 });
+    fs.renameSync(`${CLIENTS_FILE}.tmp`, CLIENTS_FILE);
+    savedRev = rev;
+  } catch { /* nothing left to do */ }
+}
+
+function remember(map, key, value, max) {
+  map.delete(key); // a refreshed entry becomes the newest
+  map.set(key, value);
+  if (map.size > max) map.delete(map.keys().next().value);
+  scheduleSave();
+}
+
+const isOpenAiRedirect = (uri) => {
+  try {
+    const url = new URL(uri);
+    return url.protocol === 'https:' && OPENAI_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
+  } catch { return false; }
+};
+const redirectClass = (uris) => (Array.isArray(uris) && uris.length > 0 && uris.length <= 8 && uris.every((uri) => typeof uri === 'string' && isOpenAiRedirect(uri)) ? 'openai' : 'other');
+
+// The jti of a JWT access token, by base64 decoding its payload. Not a verification: the signature is the proxy's business.
+function tokenId(authorization) {
+  const match = /^Bearer ([\w-]+)\.([\w-]+)\.[\w-]+$/i.exec(String(authorization || ''));
+  if (!match) return '';
+  try {
+    const claims = JSON.parse(Buffer.from(match[2], 'base64url').toString('utf8'));
+    return claims && typeof claims.jti === 'string' && SAFE_ID.test(claims.jti) ? claims.jti : '';
+  } catch { return ''; }
+}
+
+// The client_id of a token request, for public clients only (ChatGPT registers with token_endpoint_auth_method none): an
+// application/x-www-form-urlencoded body naming client_id and NO Authorization header. Any Authorization header (Basic, in any
+// spelling, or a malformed one the proxy would read differently), a multipart body, or an unreadable body names no client: the token
+// is then never attributed. The shim does not guess how the proxy would have parsed what it cannot read with certainty.
+function tokenRequestClient(authorization, contentType, body) {
+  if (authorization || !body || !/^application\/x-www-form-urlencoded(;|$)/i.test(String(contentType || '').trim())) return '';
+  const id = new URLSearchParams(body.toString('utf8')).get('client_id');
+  return id && SAFE_ID.test(id) ? id : '';
+}
+
+// Copies a stream while it flows on: the whole body up to CAPTURE_MAX_BYTES at its end, null when bigger. Never delays the stream.
+function collect(stream, done) {
+  const chunks = [];
+  let size = 0;
+  stream.on('data', (chunk) => { size += chunk.length; if (size <= CAPTURE_MAX_BYTES) chunks.push(chunk); });
+  stream.on('end', () => done(size <= CAPTURE_MAX_BYTES ? Buffer.concat(chunks) : null));
+}
+
+// What a finished, accepted POST /.idp/register or POST /.idp/token teaches the tables; returns the client's class for the token step.
+function learn(pathname, req, requestBody, responseBody) {
+  try {
+    const answer = JSON.parse(responseBody.toString('utf8'));
+    if (pathname === REGISTER_PATH) {
+      if (answer && typeof answer.client_id === 'string' && SAFE_ID.test(answer.client_id)) remember(clients, answer.client_id, redirectClass(answer.redirect_uris), MAX_CLIENTS);
+      return undefined;
+    }
+    const clientId = tokenRequestClient(req.headers.authorization, req.headers['content-type'], requestBody);
+    const jti = answer && typeof answer.access_token === 'string' ? tokenId(`Bearer ${answer.access_token}`) : '';
+    if (clientId && jti) remember(tokens, jti, clientId, MAX_TOKENS);
+    return clients.get(clientId);
+  } catch { return undefined; }
+}
+
+// The client= value: the User-Agent kind only when the second signal agrees (see the header), else 'unverified'.
+function clientLabel({ req, pathname, status, holder }) {
+  const kind = clientKind(req.headers['user-agent']);
+  if (status < 200 || status >= 400 || !/^(openai|chatgpt)/.test(kind)) return 'unverified';
+  const signal = pathname === '/mcp' ? clients.get(tokens.get(tokenId(req.headers.authorization))) : holder.tokenClientClass;
+  return signal === 'openai' ? kind : 'unverified';
+}
+
 // Only the JSON-RPC method and, for tools/call, the tool name: nothing else of the body is read into the log.
 const safeToken = (value) => (typeof value === 'string' && SAFE_TOKEN.test(value) ? value : '?');
 
@@ -230,7 +382,7 @@ function collapse(key, now) {
   return suppressed;
 }
 
-function logRequest({ req, pathname, status, startedAt, rpc }) {
+function logRequest({ req, pathname, status, startedAt, rpc, holder }) {
   if (!accessLog.file || pathname === '/favicon.ico') return;
   const oauthStep = pathname.startsWith('/.idp/') || pathname.startsWith('/.auth/');
   const authenticatedCall = pathname === '/mcp' && Boolean(req.headers.authorization);
@@ -241,7 +393,7 @@ function logRequest({ req, pathname, status, startedAt, rpc }) {
   }
   const ms = Math.round(Number(process.hrtime.bigint() - startedAt) / 1e6);
   const safePath = pathname.slice(0, 120).replace(/[^\x21-\x7e]/g, '?');
-  let line = `${new Date().toISOString()} ${status} ${req.method} ${safePath} ${ms}ms client=${clientKind(req.headers['user-agent'])}`;
+  let line = `${new Date().toISOString()} ${status} ${req.method} ${safePath} ${ms}ms client=${clientLabel({ req, pathname, status, holder })}`;
   if (rpc && rpc.rpc) line += ` rpc=${rpc.rpc}`;
   if (rpc && rpc.tool) line += ` tool=${rpc.tool}`;
   if (suppressed > 0) line += ` suppressed=${suppressed}`;
@@ -271,7 +423,11 @@ const server = http.createServer((req, res) => {
   const exempt = pathname.startsWith('/.auth/') || pathname.startsWith('/.idp/');
 
   // The JSON-RPC method of a small POST /mcp body, copied while the body streams to the upstream.
-  const holder = { rpc: null };
+  const holder = { rpc: null, tokenClientClass: undefined };
+  // POST /.idp/register and /.idp/token: the request body is copied here, the response body below, to learn the client tables.
+  let requestBody = null;
+  const learning = Boolean(accessLog.file) && req.method === 'POST' && (pathname === REGISTER_PATH || pathname === TOKEN_PATH);
+  if (learning) collect(req, (body) => { requestBody = body; });
   if (accessLog.file && req.method === 'POST' && pathname === '/mcp') {
     const declared = Number(req.headers['content-length']);
     if (req.headers['content-length'] !== undefined && Number.isFinite(declared) && declared <= PARSE_MAX_BYTES) {
@@ -284,7 +440,7 @@ const server = http.createServer((req, res) => {
     }
   }
   res.on('close', () => {
-    logRequest({ req, pathname, status: res.headersSent ? res.statusCode : 499, startedAt, rpc: holder.rpc });
+    logRequest({ req, pathname, status: res.headersSent ? res.statusCode : 499, startedAt, rpc: holder.rpc, holder });
     if (!res.writableFinished) up.destroy();
   });
 
@@ -308,6 +464,9 @@ const server = http.createServer((req, res) => {
       ures.once('data', () => clearTimeout(timer));
       res.once('close', () => clearTimeout(timer));
     }
+    if (learning && ures.statusCode >= 200 && ures.statusCode < 300 && !headers['content-encoding']) {
+      collect(ures, (body) => { if (body) holder.tokenClientClass = learn(pathname, req, requestBody, body); });
+    }
     ures.pipe(res);
     ures.on('error', () => res.destroy());
   });
@@ -326,6 +485,6 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     console.log(`dc-mcp shim stopping (${signal})`);
     const giveUp = setTimeout(() => process.exit(0), 1500); // never hold a stop for a stuck disk
-    accessLog.drain().finally(() => { clearTimeout(giveUp); process.exit(0); });
+    saveNow().then(() => accessLog.drain()).finally(() => { clearTimeout(giveUp); process.exit(0); });
   });
 }
