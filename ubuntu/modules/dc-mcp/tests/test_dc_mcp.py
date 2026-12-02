@@ -142,7 +142,18 @@ class Base(unittest.TestCase):
             return fh.read().splitlines()
 
     def fake_npx(self):
-        write_exec(os.path.join(self.fakebin, "npx"), "#!/bin/sh\nexit 0\n")
+        """node and a recording npm: `npm ci` leaves the launcher where the real one does, and fails offline."""
+        write_exec(os.path.join(self.fakebin, "node"), "#!/bin/sh\nexit 0\n")
+        write_exec(
+            os.path.join(self.fakebin, "npm"),
+            """#!/bin/sh
+echo "npm $* (in $PWD)" >> "$STUB/calls.log"
+case "$1" in
+  ci) [ -e "$STUB/offline" ] && exit 1; mkdir -p node_modules/.bin; printf '#!/bin/sh\\n' > node_modules/.bin/desktop-commander; chmod 755 node_modules/.bin/desktop-commander ;;
+esac
+exit 0
+""",
+        )
 
     def install_ok(self):
         self.fake_npx()
@@ -184,9 +195,8 @@ class Installer(Base):
         self.assertIn("DC_MCP_TUNNEL=dc-test\n", text)
         self.assertIn("DC_MCP_PORT=8766\n", text)
         self.assertIn("DC_MCP_SHIM_PORT=8767\n", text)
-        self.assertEqual(sorted(line.split("=")[0] for line in text.splitlines() if not line.startswith("#")), sorted(["DC_MCP_HOSTNAME", "DC_MCP_TUNNEL", "DC_MCP_PORT", "DC_MCP_SHIM_PORT", "DC_MCP_LOG_MAX_KIB", "DC_MCP_LOG_KEEP", "DC_MCP_TOOL_LOG_KEEP", "DC_MCP_TOOL_LOG_MAX_AGE_DAYS", "DC_MCP_PACKAGE"]))
+        self.assertEqual(sorted(line.split("=")[0] for line in text.splitlines() if not line.startswith("#")), sorted(["DC_MCP_HOSTNAME", "DC_MCP_TUNNEL", "DC_MCP_PORT", "DC_MCP_SHIM_PORT", "DC_MCP_LOG_MAX_KIB", "DC_MCP_LOG_KEEP", "DC_MCP_TOOL_LOG_KEEP", "DC_MCP_TOOL_LOG_MAX_AGE_DAYS"]))
         self.assertIn("DC_MCP_LOG_MAX_KIB=2048\nDC_MCP_LOG_KEEP=3\nDC_MCP_TOOL_LOG_KEEP=5\nDC_MCP_TOOL_LOG_MAX_AGE_DAYS=30\n", text)
-        self.assertIn("DC_MCP_PACKAGE=@wonderwhy-er/desktop-commander@latest\n", text)
         self.assertEqual(stat.S_IMODE(os.stat(self.auth).st_mode), 0o600)
         self.assertRegex(self.password(), r"^[A-Za-z0-9]{32}$")
         self.assertNotIn(self.password(), res.stdout + res.stderr)
@@ -278,27 +288,95 @@ class Installer(Base):
         # the settings file is never written without a hostname: a half-configured machine cannot serve a wrong name
         self.assertEqual(self.run_script("install.sh", "--check").returncode, 10)
 
-    def test_missing_npx_is_a_manual_step_after_everything_else_is_in_place(self):
+    def test_missing_node_is_a_manual_step_after_everything_else_is_in_place(self):
         res = self.run_script("install.sh")
         self.assertEqual(res.returncode, 10, res.stdout + res.stderr)
-        self.assertIn("npx (node) is not installed", res.stderr)
+        self.assertIn("node and npm are not installed", res.stderr)
         self.assertTrue(os.path.exists(self.auth))
         self.assertTrue(os.path.exists(self.settings))
 
     def test_invalid_options_are_refused(self):
-        for bad in ({"hostname": "Not A Host"}, {"port": 80}, {"port": "8766"}, {"shim_port": 8766}, {"shim_port": 70000}, {"log_keep": -1}, {"log_keep": 21}, {"log_max_kib": 1}, {"tool_log_keep": 0}, {"tool_log_max_age_days": 0}, {"tunnel": "bad name"}, {"package": "x y"}, {"nope": 1}):
+        for bad in ({"hostname": "Not A Host"}, {"port": 80}, {"port": "8766"}, {"shim_port": 8766}, {"shim_port": 70000}, {"log_keep": -1}, {"log_keep": 21}, {"log_max_kib": 1}, {"tool_log_keep": 0}, {"tool_log_max_age_days": 0}, {"tunnel": "bad name"}, {"package": "@wonderwhy-er/desktop-commander@latest"}, {"nope": 1}):
             self.config = {"hostname": "dc.example.com", **bad}
             res = self.run_script("install.sh", "--check")
             self.assertEqual(res.returncode, 1, f"{bad}: {res.stdout}{res.stderr}")
             self.assertIn("[modules.dc-mcp]", res.stderr)
 
     def test_the_options_reach_the_settings_file(self):
-        self.config = {"hostname": "a.b.example.org", "tunnel": "t1", "port": 9001, "shim_port": 9002, "log_max_kib": 512, "log_keep": 0, "tool_log_keep": 2, "tool_log_max_age_days": 7, "package": "@scope/pkg@1.2.3"}
+        self.config = {"hostname": "a.b.example.org", "tunnel": "t1", "port": 9001, "shim_port": 9002, "log_max_kib": 512, "log_keep": 0, "tool_log_keep": 2, "tool_log_max_age_days": 7}
         self.install_ok()
         with open(self.settings) as fh:
             text = fh.read()
-        for line in ("DC_MCP_HOSTNAME=a.b.example.org", "DC_MCP_TUNNEL=t1", "DC_MCP_PORT=9001", "DC_MCP_SHIM_PORT=9002", "DC_MCP_LOG_MAX_KIB=512", "DC_MCP_LOG_KEEP=0", "DC_MCP_TOOL_LOG_KEEP=2", "DC_MCP_TOOL_LOG_MAX_AGE_DAYS=7", "DC_MCP_PACKAGE=@scope/pkg@1.2.3"):
+        for line in ("DC_MCP_HOSTNAME=a.b.example.org", "DC_MCP_TUNNEL=t1", "DC_MCP_PORT=9001", "DC_MCP_SHIM_PORT=9002", "DC_MCP_LOG_MAX_KIB=512", "DC_MCP_LOG_KEEP=0", "DC_MCP_TOOL_LOG_KEEP=2", "DC_MCP_TOOL_LOG_MAX_AGE_DAYS=7"):
             self.assertIn(line, text)
+
+    LIB = ".local/lib/dc-mcp"
+
+    def test_desktop_commander_is_installed_from_the_lock_and_started_without_the_network(self):
+        res = self.install_ok()
+        lib = os.path.join(self.home, self.LIB)
+        self.assertEqual(slurp(os.path.join(lib, "package-lock.json")), slurp(os.path.join(MODULE, "desktop-commander", "package-lock.json")))
+        launcher = os.path.join(lib, "node_modules", ".bin", "desktop-commander")
+        self.assertTrue(os.access(launcher, os.X_OK))
+        npm = [c for c in self.calls() if c.startswith("npm")]
+        self.assertEqual(len(npm), 1, npm)
+        self.assertTrue(npm[0].startswith("npm ci --ignore-scripts --omit=dev"), "the lock is installed as it is, with no install scripts")
+        self.assertIn("0.3.1", res.stdout)
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 0)
+
+    def test_the_bridge_launches_exactly_the_installed_launcher_and_never_npx(self):
+        unit = slurp(os.path.join(UBUNTU, "files", ".config", "systemd", "user", "dc-mcp-bridge.service"))
+        exec_start = re.search(r"^ExecStart=(.*)$", unit, re.M).group(1)
+        self.assertTrue(exec_start.endswith(" -- %h/" + self.LIB + "/node_modules/.bin/desktop-commander"), exec_start)
+        self.assertNotIn("npx", exec_start)
+        self.assertNotIn("DC_MCP_PACKAGE", unit)
+
+    def test_a_second_install_does_not_touch_npm_and_a_lost_install_comes_back(self):
+        self.install_ok()
+        before = len([c for c in self.calls() if c.startswith("npm")])
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("npm")]), before)
+        os.remove(os.path.join(self.home, self.LIB, "node_modules", ".bin", "desktop-commander"))
+        res = self.run_script("install.sh", "--check")
+        self.assertEqual(res.returncode, 3)
+        self.assertIn("Desktop Commander 0.3.1 is not installed", res.stdout)
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 0)
+
+    def test_a_changed_lock_is_drift_until_npm_ci_has_run_again(self):
+        self.install_ok()
+        with open(os.path.join(self.home, self.LIB, ".installed-lock-sha256"), "w") as fh:
+            fh.write("0" * 64 + "\n")  # what an older lock would have stamped
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 3)
+        self.assertEqual(self.run_script("install.sh").returncode, 0)
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 0)
+
+    def test_a_failed_npm_ci_is_the_transient_exit_code_and_leaves_no_stamp(self):
+        self.fake_npx()
+        self.serve("cloudflared-linux", self.CF)
+        os.makedirs(os.path.join(self.home, ".local", "bin"), exist_ok=True)
+        # the binaries download fine; only the registry is unreachable
+        write_exec(os.path.join(self.fakebin, "npm"), "#!/bin/sh\necho \"npm $*\" >> \"$STUB/calls.log\"\n[ \"$1\" = ci ] && exit 1\nexit 0\n")
+        res = self.run_script("install.sh")
+        self.assertEqual(res.returncode, 75, res.stdout + res.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, self.LIB, ".installed-lock-sha256")))
+        self.assertEqual(self.run_script("install.sh", "--check").returncode, 3)
+
+    def test_the_lock_pins_every_package_by_integrity_from_the_npm_registry(self):
+        with open(os.path.join(MODULE, "desktop-commander", "package-lock.json")) as fh:
+            lock = json.load(fh)
+        with open(os.path.join(MODULE, "desktop-commander", "package.json")) as fh:
+            wanted = json.load(fh)["dependencies"]["@wonderwhy-er/desktop-commander"]
+        self.assertRegex(wanted, r"^\d+\.\d+\.\d+$", "an exact version, no range, no tag")
+        self.assertEqual(lock["packages"]["node_modules/@wonderwhy-er/desktop-commander"]["version"], wanted)
+        packages = {name: meta for name, meta in lock["packages"].items() if name}
+        self.assertGreater(len(packages), 10)
+        for name, meta in packages.items():
+            if meta.get("inBundle"):
+                continue  # shipped inside the tarball of its parent, which is itself integrity-checked
+            self.assertRegex(meta.get("integrity", ""), r"^sha512-", name)
+            self.assertTrue(meta.get("resolved", "").startswith("https://registry.npmjs.org/"), name)
+
 
     def test_the_repository_tree_is_never_written_by_install(self):
         before = tree_state(UBUNTU)
