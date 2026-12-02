@@ -9,12 +9,14 @@ manual = "ChatGPT: Settings, Connectors, add a custom MCP server; Server URL htt
 #              WWW-Authenticate challenge and the protected-resource path rewrite ChatGPT's OAuth setup needs; without it
 #              ChatGPT says the server "does not provide a browser setup URL")
 #           -> mcp-auth-proxy on 127.0.0.1:<port> (OAuth 2.1 + password login, dc-mcp-bridge.service)
-#           -> `npx -y <package>` over stdio = Desktop Commander (https://github.com/wonderwhy-er/DesktopCommanderMCP)
+#           -> Desktop Commander over stdio, started with node from ~/.local/lib/dc-mcp (pinned by desktop-commander/package-lock.json) (https://github.com/wonderwhy-er/DesktopCommanderMCP)
 # Not the same as the "guardian tunnel" of the README Manual steps (guardian-tunnel.service: OpenAI's own tunnel-client, needs a
 # platform API key, serves `pm chatgpt mcp`). The two share nothing: other units, other ports, other credentials.
 #
 # User level, no root: it writes $HOME and never talks to the system. Parts and who owns them:
-#   install.sh           ~/.local/bin/mcp-auth-proxy and ~/.local/bin/cloudflared from the pinned releases of pins.tsv (sha256
+#   install.sh           Desktop Commander into ~/.local/lib/dc-mcp (npm ci from the module's package-lock.json: exact versions, integrity
+#                        hashes; the only network use of the module besides the release downloads; boot needs no network), then
+#                        ~/.local/bin/mcp-auth-proxy and ~/.local/bin/cloudflared from the pinned releases of pins.tsv (sha256
 #                        verified, a mismatch is refused and leaves the installed file alone), ~/.config/dc-mcp.env (this
 #                        machine's settings, not secret), ~/.config/dc-mcp-auth.env (PASSWORD=..., generated once, mode 600).
 #   files/.config/systemd/user/dc-mcp-{bridge,shim,tunnel}.service and files/.local/share/dc-mcp-shim/shim.mjs   tracked leaves
@@ -30,8 +32,8 @@ manual = "ChatGPT: Settings, Connectors, add a custom MCP server; Server URL htt
 #   shim_port loopback port of the shim (the tunnel's target), default 8767; must differ from port
 #   log_max_kib, log_keep  size cap (KiB, default 2048) and number of rotated files (default 3) of the shim access log
 #   tool_log_keep, tool_log_max_age_days  retention of Desktop Commander's rotated tool-call logs: newest 5 files, none older than 30 days
-#   package   the npm package the proxy runs, default @wonderwhy-er/desktop-commander@latest (as on ubuntu-pc: npx fetches it
-#             when the unit starts; pin e.g. @wonderwhy-er/desktop-commander@0.2.x to stop following releases)
+#   (no package option: Desktop Commander's version is fixed by desktop-commander/package-lock.json; to upgrade, regenerate the lock with
+#   `npm install --package-lock-only --ignore-scripts` after changing the version in desktop-commander/package.json, review, ship)
 #
 # Logging, all low overhead and rotated without root (details in the headers of the files named):
 #   shim access log   ~/.local/state/dc-mcp/access.log, one compact line per request, never queries, bodies, tool arguments or
@@ -74,9 +76,9 @@ run = ["./finish.sh", "run"]
 requires = ["apply"]
 
 [[coverage]]
-match = ["file:~/.local/bin/mcp-auth-proxy", "file:~/.local/bin/cloudflared", "file:~/.config/dc-mcp.env"]
+match = ["file:~/.local/bin/mcp-auth-proxy", "file:~/.local/bin/cloudflared", "file:~/.config/dc-mcp.env", "file:~/.local/lib/dc-mcp"]
 class = "tracked"
-reason = "installed from the pinned releases (pins.tsv, sha256 verified) and rendered from [modules.dc-mcp] by the dc-mcp module"
+reason = "installed from the pinned releases (pins.tsv, sha256 verified), from the module's package-lock.json (Desktop Commander, npm ci) and rendered from [modules.dc-mcp] by the dc-mcp module"
 
 [[coverage]]
 match = ["unit:dc-mcp-bridge.service", "unit:dc-mcp-shim.service", "unit:dc-mcp-tunnel.service", "unit:dc-mcp-tool-log-prune.service", "unit:dc-mcp-tool-log-prune.timer"]
