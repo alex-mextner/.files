@@ -29,9 +29,9 @@
 # DC_MCP_LEGACY_CLOUDFLARED replaces ~/.cloudflared; it exists for the tests, nothing else sets it.
 set -u
 
-# Upgrading the stack is a change of this line (a commit of alex-mextner/computer-use-plugin; computer 0.6.0).
+# Upgrading the stack is a change of this line (a commit of alex-mextner/computer-use-plugin; computer 0.6.1).
 CLI_REPO=https://github.com/alex-mextner/computer-use-plugin.git
-CLI_REV=c3073d5d859b4008770d31e59839bbd026c023b3
+CLI_REV=952e0b43af06938bb2cea2b8ea7b2c467a1f24bc
 
 mode=install
 case "${1:-}" in
