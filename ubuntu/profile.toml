@@ -148,7 +148,6 @@ machine_files = [
   ".bashrc",
   ".zshrc",
   ".local/share/applications/hsw-review.desktop",
-  ".local/share/applications/snapmaker-orca.desktop",
 ]
 
 

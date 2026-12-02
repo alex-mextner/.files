@@ -14,6 +14,11 @@ apt = [
   "forgejo-cli",   # `fj` for git.hyperide.ai (rig/config.yaml fj.host; the git credential helper git-credential-fj)
   "cargo",         # provides `cargo` for the cargo list below on a machine without rustup (this PC's ~/.cargo rustup toolchain, installed by passkey-qr for credentialsd, comes first on PATH)
   "rustc",         # cargo's compiler, apt's copy
+  "fonts-dejavu",  # DejaVu Sans Mono is the monospace font of settings/appearance.ini (Telegram showed boxes with Ubuntu Sans Mono); manually installed on this PC
+  "imagemagick",   # `convert`/`magick` for screenshots and icons; manually installed on this PC
+  "mtools",        # mcopy/mdir for FAT images (BIOS USB sticks); manually installed on this PC
+  "openscad",      # the 3D models of ~/xp (3d-cli); its ~/.config/OpenSCAD is state, not config
+  "sshfs",         # mount remote directories over ssh (odroid, the build server); manually installed on this PC
 ]
 
 # Classic-confinement snaps (`snap install --classic`).
@@ -27,6 +32,12 @@ brew = [
   "abduco",        # rig's harness wrappers run the agent CLIs under it (no apt package on 26.04)
   "mergiraf",      # syntax-aware git merge driver: files/.config/git/attributes routes *.ts, *.py, *.json ... merges to it
   "htop",          # the process viewer whose config files/.config/htop tracks
+  "actionlint",    # GitHub Actions workflow linter (CI of the repos in ~/xp); `brew leaves` on this PC
+  "ffmpeg",        # media conversion for the tg and 3d-cli tools; `brew leaves` on this PC
+  "semgrep",       # static analysis in the review gate; `brew leaves` on this PC
+  "shfmt",         # shell formatter for the repos' scripts; `brew leaves` on this PC
+  "trivy",         # dependency and image scanner of the CI gates; `brew leaves` on this PC
+  "zizmor",        # GitHub Actions security linter; `brew leaves` on this PC
 ]
 
 # Tools installed per user (`uv tool install`); the receipts of ~/.local/share/uv/tools say where each came from.
@@ -39,6 +50,7 @@ uv = [
   "esptool",                       # flashing ESP32 boards (esphome's companion)
   "py-spy",                        # sampling profiler for Python processes
   "git-filter-repo",               # history rewrites
+  "pip-audit",                     # dependency audit of the Python repos; `uv tool list` on this PC
   "trafilatura",                   # web page to text (the web-page-reading skill)
   "aiw-ru>=2.5,<3",                # aiw-ru CLI from PyPI; the receipt says >=2.5,<3
   "netprint @ git+https://github.com/alex-mextner/netprint.git@7fe2d8f1f774d635c34a6d9bc8af1c391f22fc53",  # the receipt's pinned commit

@@ -234,23 +234,18 @@ match = [
   "file:~/.local/bin/claude",
   "file:~/.local/share/claude",
   "file:~/.local/bin/gh",
-  "file:~/.local/bin/node",
-  "file:~/.local/bin/npm",
-  "file:~/.local/bin/npx",
   "file:~/.local/bin/gitleaks",
   "file:~/.local/bin/tunnel-client",
   "file:~/.local/bin/vastai",
   "file:~/.local/share/vastai",
   "file:~/.local/bin/RemoteMouse",
-  "file:~/.local/bin/blender",
   "file:~/.local/bin/openscad",
   "file:~/.local/bin/orca-slicer",
-  "file:~/.local/bin/snapmaker-orca",
   "file:~/.local/bin/bun",
   "file:~/.local/bin/uv",
 ]
 class = "untracked"
-reason = "programs installed by hand (release binaries, a manual node/gh copy under ~/.local/opt, native installers, AppImages in ~/Applications) that no profile file declares, and the bun and uv wrapper scripts around ~/.bun/bin/bun and ~/.local/opt/uv/uv (a wrapper without its binary would shadow brew's bun and uv, so they wait for the binaries); the engine has no sha256-pinned binary download declaration yet"
+reason = "programs installed by hand (release binaries, a manual node/gh copy under ~/.local/opt, native installers, AppImages in ~/Applications) that no profile file declares (node, blender and snapmaker-orca are declared by [modules.user-local-apps] of the ubuntu-pc overlay and are not listed any more; the portable OpenSCAD link stays), and the bun and uv wrapper scripts around ~/.bun/bin/bun and ~/.local/opt/uv/uv (a wrapper without its binary would shadow brew's bun and uv, so they wait for the binaries); the engine has no sha256-pinned binary download declaration yet"
 ticket = "alex-mextner/.files#59"
 
 [[coverage]]

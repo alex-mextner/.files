@@ -1,5 +1,5 @@
-# Block devices of ubuntu-pc that the `disks` module does not mount. The Mac APFS backup disk is declared in
-# machine.toml ([modules.disks.mounts.*]); a data disk with no declaration is decided here.
+# Block devices of ubuntu-pc that the `disks` module does not mount. The 1 TB USB backup disk (ext4 since its
+# reformat of 2026-11-02) is declared in machine.toml ([modules.disks.mounts.*]); a data disk with no declaration is decided here.
 
 [[coverage]]
 match = ["disk:uuid:0C64C2AC64C2983A"]
