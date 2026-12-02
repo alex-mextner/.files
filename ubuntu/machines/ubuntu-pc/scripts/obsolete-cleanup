@@ -1,0 +1,113 @@
+#!/bin/sh
+# obsolete-cleanup: finish step of the ubuntu-pc profile (machine.toml, [[finish.steps]] obsolete-cleanup).
+#
+# One-off files that did their job and can never run again, found by the 2026-11-03 inventory of this PC. Nothing here is
+# the only copy of anything: each is a dated one-shot unit whose last trigger passed, a leftover installer, or a backup
+# the tool that made it no longer needs.
+#
+#   unit files in ~/.config/systemd/user (timer disabled or past its last OnCalendar):
+#     rig-duty-20261027(.service|.timer), rig-duty-20261027-expiry(.service|.timer)   rig duty of 2026-10-27 and its own expiry
+#     chekhov-cutover-retry(.service|.timer)                                          garage-band cutover retry, timer disabled
+#     hsw-heartbeat-20261021(.service|.timer)                                         one-off heartbeat whose last OnCalendar was 2026-10-22
+#     guardian-glide-relogin-ha-20261027.service.d                                     drop-in of a unit that no longer exists
+#   in ~/.local/bin:
+#     remove-firefox-snap.sh                                                          ran on 2026-10-31, the snap is gone
+#     hypercal-stage-qa-pc.bak-20261028T151408Z, hypercal-stage-qa-pc.bak-20261028T200719Z   backups of a wrapper (94 B each)
+#
+#   obsolete-cleanup check   exit 0 = none of them exists; 1 = some are still there (each one named)
+#   obsolete-cleanup run     show them, ask y/N, stop and disable the timers, remove exactly these paths, daemon-reload
+#
+# The paths are literals of this script, never taken from an argument or the environment (the arguments after the
+# subcommand are dropped before they are set). Anything but `y` or `Y` removes nothing. UBUNTU_TWEAK_FINISH_DRY_RUN=1 only shows.
+command_word=${1:-}
+unit_dir=$HOME/.config/systemd/user
+bin_dir=$HOME/.local/bin
+set -- \
+  "$unit_dir/rig-duty-20261027.service" \
+  "$unit_dir/rig-duty-20261027.timer" \
+  "$unit_dir/rig-duty-20261027-expiry.service" \
+  "$unit_dir/rig-duty-20261027-expiry.timer" \
+  "$unit_dir/chekhov-cutover-retry.service" \
+  "$unit_dir/chekhov-cutover-retry.timer" \
+  "$unit_dir/hsw-heartbeat-20261021.service" \
+  "$unit_dir/hsw-heartbeat-20261021.timer" \
+  "$unit_dir/guardian-glide-relogin-ha-20261027.service.d" \
+  "$bin_dir/remove-firefox-snap.sh" \
+  "$bin_dir/hypercal-stage-qa-pc.bak-20261028T151408Z" \
+  "$bin_dir/hypercal-stage-qa-pc.bak-20261028T200719Z"
+
+lang=${UBUNTU_TWEAK_LANG:-en}
+
+say() { # say ENGLISH RUSSIAN
+  if [ "$lang" = ru ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
+ask() { # ask ENGLISH RUSSIAN: the prompt, no newline
+  if [ "$lang" = ru ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+
+# Prints the existing ones (a dangling symlink counts as existing); returns 0 when none is left.
+left() {
+  found=0
+  for path in "$@"; do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+      say "still there: $path" "ещё на месте: $path"
+      found=1
+    fi
+  done
+  [ "$found" = 0 ]
+}
+
+case "$command_word" in
+  check)
+    left "$@"
+    ;;
+  run)
+    say "These one-off files will be removed (each is finished or a backup):" \
+        "Будут удалены эти одноразовые файлы (каждый уже отработал или это бэкап):"
+    for path in "$@"; do
+      if [ -e "$path" ] || [ -L "$path" ]; then printf '  %s\n' "$path"; fi
+    done
+    if [ "${UBUNTU_TWEAK_FINISH_DRY_RUN:-}" = 1 ]; then
+      say "dry run: nothing was removed" "пробный запуск: ничего не удалено"
+      exit 0
+    fi
+    ask "Remove them? [y/N] " "Удалить? [y/N] "
+    answer=
+    read -r answer || true
+    case $answer in
+      y | Y) ;;
+      *)
+        say "Nothing was removed." "Ничего не удалено."
+        exit 1
+        ;;
+    esac
+    # Stop and disable every unit of the list whose file still exists, one by one: `systemctl disable` stops at the first unit it cannot
+    # find, so a unit that is already gone must not keep the others from being switched off. Timers first, then services; a unit that
+    # is not loaded is fine (|| true): the file removal below is what makes the leftover go away.
+    for unit in rig-duty-20261027.timer rig-duty-20261027-expiry.timer chekhov-cutover-retry.timer hsw-heartbeat-20261021.timer \
+      rig-duty-20261027.service rig-duty-20261027-expiry.service chekhov-cutover-retry.service hsw-heartbeat-20261021.service; do
+      if [ -e "$unit_dir/$unit" ] || [ -L "$unit_dir/$unit" ]; then
+        systemctl --user disable --now "$unit" >/dev/null 2>&1 || true
+      fi
+    done
+    failed=0
+    for path in "$@"; do
+      if [ -e "$path" ] || [ -L "$path" ]; then
+        rm -rf -- "$path" || failed=1
+      fi
+    done
+    if [ "$failed" != 0 ]; then
+      say "some removals failed" "часть удалений не удалась"
+      exit 1
+    fi
+    # A manager that cannot be reached (no user session) is not a failed removal: the files are gone, the reload only forgets them sooner.
+    systemctl --user daemon-reload >/dev/null 2>&1 ||
+      say "removed; the user systemd manager could not be reloaded, run: systemctl --user daemon-reload" \
+          "удалено; user-менеджер systemd не удалось перечитать, выполни: systemctl --user daemon-reload"
+    say "Removed." "Удалено."
+    ;;
+  *)
+    echo "usage: obsolete-cleanup check | run" >&2
+    exit 2
+    ;;
+esac

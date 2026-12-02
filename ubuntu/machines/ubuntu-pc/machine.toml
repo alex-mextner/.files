@@ -75,16 +75,18 @@ enabled = true
 [modules.apple-hid-battery]
 enabled = false
 
-# The 1 TB USB disk from the MacBook: APFS container fcbf521d-..., one unencrypted volume "backups" (archives, a
-# 2026-10-02 MacBook backup, work checkouts). Engine module `disks`: apfs-fuse (read-only, built from a pinned commit),
-# an /etc/fstab block with nosuid,nodev,nofail + x-systemd.automount, mounted at /mnt/mac-backups on first access (the
-# volume's files are under /mnt/mac-backups/root). Read-only on purpose: it holds the only copy of some archives.
-[modules.disks.mounts.mac-backups]
-uuid = "fcbf521d-af6b-463d-9959-d25f686b3379"
-fstype = "apfs"
-read_only = true
+# The 1 TB USB disk. It was the MacBook's APFS disk (volume "backups", mounted by apfs-fuse at /mnt/mac-backups); the owner
+# reformatted it on 2026-11-02 and it is ext4 now, label "backups", UUID below (udisksctl info -b /dev/sda1). The APFS block of
+# /etc/fstab was left disabled by the module ("# disabled after format"), and the old APFS UUID fcbf521d-... no longer exists on
+# any disk, so that declaration is replaced, not edited. Engine module `disks` writes the fstab line (nosuid,nodev,nofail +
+# x-systemd.automount, so the PC boots without the stick) and mounts it on first access at /mnt/backups. It holds sops-age (an owner-only
+# directory), nothing else, and no path in the profile pointed at /run/media/ultra/backups (grep of ~/.files and ~/.config), so moving
+# the mount point from udisks' /run/media/ultra/backups to /mnt/backups breaks nothing known. Writable: it is a backup target now.
+[modules.disks.mounts.backups]
+uuid = "b93572e7-27ab-4390-be44-bb1089d013d7"
+fstype = "ext4"
 automount = true
-description = "MacBook backups (USB, APFS)"
+description = "1 TB USB disk (ext4, was the MacBook's APFS backups)"
 
 # ---- Memory-protection stack of this PC: 62 GB RAM (55 GB of it "user memory" to earlyoom), 32 GB swap file, AMD ----
 # Three layers, the earliest first: mem-sentinel steers the agent session that eats the RAM (25 % available), earlyoom
@@ -204,6 +206,114 @@ memory_high = "24G"
 memory_max = "32G"
 memory_swap_max = "4G"
 
+# ---- Inventory of 2026-11-03: the hand-done changes of this PC as modules (engine specs docs/specs/<module>.md) -----------------
+
+# Pinned rootless apps (spec docs/specs/user-local-apps.md): each artifact is verified against the sha256 below before anything is extracted.
+# The hashes were taken from the vendors' files on 2026-11-03: Chrome by downloading the .deb and hashing it (its extracted binary equals the live
+# one, marker_sha256), Blender from the vendor's .sha256 file, Node from nodejs.org SHASUMS256.txt, Snapmaker Orca from the GitHub release digest
+# and the live file. A matching install that is already here is adopted, not downloaded again. Node is pinned because the gzip bytes of builds differ
+# between Node majors (the Mac-era finding: home v26.0.0 against ubuntu-pc v24.22.1). The live ~/.local/opt/node is v26.0.0 today and its
+# binary hash equals marker_sha256, so it is adopted; the pin stops a rebuild from landing on another major. Chrome starts without --no-sandbox: the sandbox is what
+# chrome-userns-apparmor below permits.
+[modules.user-local-apps]
+enabled = true
+
+[modules.user-local-apps.apps.google-chrome]
+kind = "deb"
+version = "156.0.8078.47"
+url = "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_156.0.8078.47-1_amd64.deb"
+sha256 = "6c92cd22e90c6e3e255d782991543fa2091db8614e8536a971a7433a5c4d7ac8"
+size = 144849192
+dir = "~/.local/opt/google-chrome"
+marker = "opt/google/chrome/chrome"
+marker_sha256 = "95dc9473b4f904cb3ab0800fc7206081fcae12abc094a088bd741a13f1747b72"
+[modules.user-local-apps.apps.google-chrome.icons]
+"16x16/apps/google-chrome.png" = "opt/google/chrome/product_logo_16.png"
+"24x24/apps/google-chrome.png" = "opt/google/chrome/product_logo_24.png"
+"32x32/apps/google-chrome.png" = "opt/google/chrome/product_logo_32.png"
+"48x48/apps/google-chrome.png" = "opt/google/chrome/product_logo_48.png"
+"64x64/apps/google-chrome.png" = "opt/google/chrome/product_logo_64.png"
+"128x128/apps/google-chrome.png" = "opt/google/chrome/product_logo_128.png"
+"256x256/apps/google-chrome.png" = "opt/google/chrome/product_logo_256.png"
+[modules.user-local-apps.apps.google-chrome.desktop]
+source = "usr/share/applications/google-chrome.desktop"
+wm_class = "Google-chrome"
+[modules.user-local-apps.apps.google-chrome.desktop.replace]
+"/usr/bin/google-chrome-stable" = "{path}/opt/google/chrome/chrome"
+
+[modules.user-local-apps.apps.blender]
+kind = "tarball"
+version = "5.2.3"
+url = "https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz"
+sha256 = "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec"
+size = 385331224
+dir = "~/.local/opt/blender-5.2.3"
+marker = "blender"
+marker_sha256 = "b8b07a190fb25db76aae6de08dbc6c2b3d64e22e82bed6ba90de9545859f3431"
+bin = { blender = "blender" }
+[modules.user-local-apps.apps.blender.desktop]
+source = "blender.desktop"
+exec = "{path}/blender %f"
+icon = "{path}/blender.svg"
+
+[modules.user-local-apps.apps.node]
+kind = "tarball"
+version = "26.0.0"
+url = "https://nodejs.org/dist/v26.0.0/node-v26.0.0-linux-x64.tar.xz"
+sha256 = "345d558514c62622b5c7d1f7b5f2a19c31ab1405d217df49f010c5ea8decc0f4"
+size = 32743500
+dir = "~/.local/opt/node"
+marker = "bin/node"
+marker_sha256 = "a3269c1d31b923e5b63d2dd3664ef5332ac848771460c63af441db6a3f053ead"
+bin = { node = "bin/node", npm = "bin/npm", npx = "bin/npx" }
+
+[modules.user-local-apps.apps.snapmaker-orca]
+kind = "appimage"
+version = "2.4.0-linux.5"
+url = "https://github.com/alex-mextner/SnapOrca-ubuntu/releases/download/v2.4.0-linux.5/Snapmaker_Orca-v2.4.0-linux.5-x86_64.AppImage"
+sha256 = "5369d16b8ae6c41a04567c4c29d707f6f44f2744203e8426a7fb47be191758e7"
+size = 134220280
+dir = "~/Applications"
+file = "Snapmaker_Orca.AppImage"
+bin = { snapmaker-orca = "." }
+icons = { "192x192/apps/snapmaker-orca.png" = "Snapmaker_Orca.png" }
+[modules.user-local-apps.apps.snapmaker-orca.desktop]
+name = "Snapmaker Orca"
+comment = "3D slicer"
+exec = "{path} %F"
+icon = "snapmaker-orca"
+categories = ["Graphics", "3DGraphics", "Engineering"]
+mime = ["model/stl", "model/3mf", "application/vnd.ms-3mfdocument", "application/x-amf"]
+wm_class = "snapmaker-orca"
+
+# The rootless Chrome above needs its user-namespace sandbox: kernel.apparmor_restrict_unprivileged_userns stays 1 (a global switch-off would open
+# it for every program), the Chrome binary gets its own AppArmor profile instead (docs/specs/chrome-userns-apparmor.md, ticket #161).
+[modules.chrome-userns-apparmor]
+enabled = true
+# The default binary lives under the owner's home, which the module treats as a user-writable attach path and refuses unless it is accepted here:
+# any code running as this user could put an executable at that path and get unprivileged user namespaces. Accepted for this single-user PC; a
+# root-owned copy (and `binary` pointing at it) removes the caveat.
+accept_user_writable_binary = true
+
+# Services this desktop does not use. ModemManager only (no modem, ethernet only). avahi-daemon and cups-browsed are left running on purpose:
+# the module refuses avahi here by itself (nsswitch resolves `.local` names through it, `allow_mdns_loss = true` would accept that loss) and
+# `lpstat -v` shows no print queue today, so cups-browsed could go, but listing it also needs avahi's answer: the owner decides both with
+# `disable = [..., "avahi-daemon.service", "avahi-daemon.socket", "cups-browsed.service"]` plus `allow_mdns_loss = true`. bluetooth (Magic devices,
+# the Tinyprint printer), cups, snapd and NetworkManager are kept by the module's own `keep` list.
+# Undo: systemctl unmask <unit> && systemctl enable --now <unit>.
+[modules.service-diet]
+enabled = true
+disable = ["ModemManager.service"]
+
+# NOT enabled here, on purpose (each is a decision the evidence does not make):
+#  - apt-updates: the owner's 2026-06-27 wish to switch updates and update prompts off was a one-off ahead of an OS upgrade (Mac-era session), and
+#    "off" also drops the security patches. The module is ready: `enabled = true` and `policy = "security"` keeps the security pocket only.
+#    Its user-level half (not done by the module) would be, in a settings bundle: [com/ubuntu/update-notifier] no-show-notifications=true.
+#  - nvidia-power: the one-off `/tmp/fix-nvidia-rtd3.sh` in the zsh history was written on 2026-10-09 for the MSI GL66 laptop (RTX 3060, GFW_BOOT on
+#    resume), not for this RTX 4060; /proc/driver/nvidia/params here shows PreserveVideoMemoryAllocations: 1 and DynamicPowerManagement: 3 and the
+#    nvidia-suspend/hibernate/resume units are enabled, so nothing needs fixing. `[modules.nvidia-power] enabled = true` is the opt-in if it ever does.
+#  - webkit-test-deps (libavif16, libmanette-0.2-0 for Playwright WebKit proofs): enable it where those proofs run.
+
 # ---- finish-setup (ubuntu-tweak finish): the steps only the owner can do, in one list ----------------------------------------
 # The engine's own steps (apply, icloud-signin, amo-key, firefox-backend-prompt) come from the modules; what is set here is
 # what belongs to this PC alone.
@@ -231,6 +341,21 @@ action = "Read the two paths and answer y to remove them"
 action_ru = "Посмотри два пути и ответь y, чтобы удалить их"
 check = ["./machines/ubuntu-pc/scripts/build-server-cleanup", "check"]
 run = ["./machines/ubuntu-pc/scripts/build-server-cleanup", "run"]
+optional = true
+
+# One-off files of this PC that can never run again (dated one-shot user units whose last trigger passed, the Firefox snap remover that
+# ran on 2026-10-31, two 94-byte wrapper backups). Found by the 2026-11-03 inventory; apply never removes anything, so the owner confirms
+# once. The paths are literals of scripts/obsolete-cleanup, which stops and disables the timers first.
+[[finish.steps]]
+id = "obsolete-cleanup"
+title = "Remove finished one-off units and scripts"
+title_ru = "Удалить отработавшие одноразовые юниты и скрипты"
+why = "twelve files are left over from one-shot jobs and installers that already ran (rig-duty-20261027*, chekhov-cutover-retry*, hsw-heartbeat-20261021*, remove-firefox-snap.sh, two hypercal-stage-qa-pc backups); deleting is the owner's call"
+why_ru = "осталось двенадцать файлов от одноразовых задач и установщиков, которые уже отработали (rig-duty-20261027*, chekhov-cutover-retry*, hsw-heartbeat-20261021*, remove-firefox-snap.sh, две копии hypercal-stage-qa-pc); удалять их решаешь ты"
+action = "Read the list and answer y to remove them"
+action_ru = "Посмотри список и ответь y, чтобы удалить"
+check = ["./machines/ubuntu-pc/scripts/obsolete-cleanup", "check"]
+run = ["./machines/ubuntu-pc/scripts/obsolete-cleanup", "run"]
 optional = true
 
 # The Ubuntu Dock (ubuntu-dock@ubuntu.com, schema org.gnome.shell.extensions.dash-to-dock) is switched off on this PC: it is

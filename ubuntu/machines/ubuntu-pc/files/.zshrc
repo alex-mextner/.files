@@ -15,6 +15,9 @@ compinit
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
 
+# History suggestions as you type (apt zsh-autosuggestions, installed by the engine's zsh module); sourced after compinit
+[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+
 # Options
 setopt AUTO_CD
 setopt CORRECT

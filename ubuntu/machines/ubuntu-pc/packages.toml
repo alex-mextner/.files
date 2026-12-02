@@ -47,4 +47,8 @@ apt = [
 snap = [
   "1password",          # password manager (8.11.14 snap)
   "telegram-desktop",   # Telegram desktop; tg:// links open in it (mimeapps.list)
+  "thunderbird",        # mail; Ubuntu ships Thunderbird as a snap only (the deb is a transitional package), installed with the system
+  "vlc",                # video player (snap 3.x), installed from the Ubuntu desktop image; kept: nothing else here plays every format
 ]
+# Not listed on purpose: kf6-core24, core*/gnome-*/mesa-* and the other snap runtimes (dependencies pulled in by the snaps above, never
+# installed by hand), snap-store, firmware-updater, desktop-security-center, prompting-client (the Ubuntu desktop image's own snaps).

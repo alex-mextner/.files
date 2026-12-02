@@ -4,11 +4,25 @@
 #
 # Linked but not listed:
 #   glances.service            binds 0.0.0.0:61208 with no authentication; choose a loopback or tailnet bind first
-#   odroid-remote-log.service  ~/.local/bin/odroid-remote-log is not in files/ on master (ubuntu/README.md says it is: the
-#                              files PR did not carry it); it also needs the local ssh key to the ODROID
-#   ha-host-actions.service    ~/.local/bin/ha-host-actions.py is not in files/ on master either; it reads the local token
-#                              files restored per coverage.d/secrets.toml, and without them rejects every request
-# Once the two scripts are in files/, list the two units here. They keep running on this PC.
+#   omp-auth-broker.service    (shared files/) runs the ~/.local/bin/omp wrapper, whose real program ~/.local/lib/omp/omp nothing in the profile installs;
+#                              with Restart=always and RestartSec=10 it would retry every 10 s for ever on a machine without omp
+#
+# Listed because the executable is a script of this profile (files/ or this overlay's files/). All three were enabled and running on this PC before; apply
+# only makes that reproducible. What each still needs from the machine, and what a fresh machine without it sees:
+#   guardian-tunnel      loads the encrypted credential ~/.config/guardian-connect/tunnel-key.cred and is skipped silently (ConditionPathExists on
+#                        ~/.config/guardian-connect/.credential-ok, added by the chatgpt-guardian module) until that credential exists
+#   ha-host-actions      reads the token files restored per coverage.d/secrets.toml; without them it rejects every request
+#   odroid-remote-log    needs the local ssh key to the ODROID; without it the unit starts and fails visibly
+#
+# Still not listed, each for a reason (inventory of 2026-11-03):
+#   aisis-yandex-*, pm-chatgpt-*, tinyprint-bridge, wyoming-whisper, 3d-printer-*, hsw-*: their executables are venvs or checkouts of repositories nobody clones yet (.files#58)
+#   clvm-auth-broker-tunnel, aisis-yandex-wyoming-tunnel, tasks-backup-*: /usr/bin/ssh is there, but the host aliases come from ~/.ssh/config, which is not tracked (keys are secrets)
+#   moshi-hook: the moshi binary is a hand-installed release in ~/.local/bin (.files#59)
+#   agent-browser: ExecStart points into /home/linuxbrew/.../node_modules, which does not exist; the npm copy under ~/.local is the live one (fix the unit first)
 # Tracked in https://github.com/alex-mextner/.files/issues/58.
 
-enable = []
+enable = [
+  "guardian-tunnel.service",     # ~/.local/bin/guardian-connect (this overlay's files/)
+  "ha-host-actions.service",     # ~/.local/bin/ha-host-actions.py (this overlay's files/)
+  "odroid-remote-log.service",   # ~/.local/bin/odroid-remote-log (this overlay's files/)
+]

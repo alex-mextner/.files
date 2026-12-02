@@ -1,27 +1,27 @@
 [Default Applications]
-x-scheme-handler/http=userapp-Firefox-RMY9W3.desktop
-x-scheme-handler/https=userapp-Firefox-RMY9W3.desktop
-x-scheme-handler/chrome=userapp-Firefox-RMY9W3.desktop
-text/html=userapp-Firefox-RMY9W3.desktop
-application/x-extension-htm=userapp-Firefox-RMY9W3.desktop
-application/x-extension-html=userapp-Firefox-RMY9W3.desktop
-application/x-extension-shtml=userapp-Firefox-RMY9W3.desktop
-application/xhtml+xml=userapp-Firefox-RMY9W3.desktop
-application/x-extension-xhtml=userapp-Firefox-RMY9W3.desktop
-application/x-extension-xht=userapp-Firefox-RMY9W3.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+x-scheme-handler/chrome=firefox.desktop
+text/html=firefox.desktop
+application/x-extension-htm=firefox.desktop
+application/x-extension-html=firefox.desktop
+application/x-extension-shtml=firefox.desktop
+application/xhtml+xml=firefox.desktop
+application/x-extension-xhtml=firefox.desktop
+application/x-extension-xht=firefox.desktop
 x-scheme-handler/tonsite=telegram-desktop_telegram-desktop.desktop
 x-scheme-handler/ton=telegram-desktop_telegram-desktop.desktop
 x-scheme-handler/tg=telegram-desktop_telegram-desktop.desktop
 x-scheme-handler/claude-cli=claude-code-url-handler.desktop
+x-scheme-handler/paper=paper-desktop.desktop
+x-scheme-handler/about=firefox.desktop
+x-scheme-handler/unknown=firefox.desktop
 
 [Added Associations]
-x-scheme-handler/http=userapp-Firefox-RMY9W3.desktop;
-x-scheme-handler/https=userapp-Firefox-RMY9W3.desktop;
-x-scheme-handler/chrome=userapp-Firefox-RMY9W3.desktop;
-text/html=userapp-Firefox-RMY9W3.desktop;
-application/x-extension-htm=userapp-Firefox-RMY9W3.desktop;
-application/x-extension-html=userapp-Firefox-RMY9W3.desktop;
-application/x-extension-shtml=userapp-Firefox-RMY9W3.desktop;
-application/xhtml+xml=userapp-Firefox-RMY9W3.desktop;
-application/x-extension-xhtml=userapp-Firefox-RMY9W3.desktop;
-application/x-extension-xht=userapp-Firefox-RMY9W3.desktop;
+x-scheme-handler/http=firefox.desktop;
+x-scheme-handler/https=firefox.desktop;
+text/html=firefox.desktop;
+model/stl=snapmaker-orca.desktop;
+x-scheme-handler/sms=org.gnome.Shell.Extensions.GSConnect.desktop;
+x-scheme-handler/tel=org.gnome.Shell.Extensions.GSConnect.desktop;
+x-scheme-handler/chrome=firefox.desktop;
