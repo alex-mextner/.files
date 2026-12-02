@@ -238,3 +238,10 @@ optional = true
 # has no effect now, so `capture` must not carry it into the shared settings (and `coverage` does not list it as untracked).
 [capture]
 exclude = ["/org/gnome/shell/extensions/dash-to-dock/dock-position"]
+
+# Crash reporting off (engine module privacy-crash-reporting): `whoopsie.path` is disabled and stopped, so no crash
+# report of this PC is queued for upload to Canonical's error tracker. One root step in the plan
+# (`systemctl disable --now whoopsie.path`), no file changes. Rollback: `sudo systemctl enable --now whoopsie.path` and
+# remove this block.
+[modules.privacy-crash-reporting]
+enabled = true
