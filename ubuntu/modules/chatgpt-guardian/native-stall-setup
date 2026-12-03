@@ -65,7 +65,7 @@ def unit_physical_line(raw):
     """Read the supported subset; refuse ambiguous escapes and line separators."""
     raw = raw.removesuffix("\r")
     if any(
-        (ord(char) < 32 and char != "\t") or char in "\x85\u2028\u2029"
+        (ord(char) < 32 and char != "\t") or char in "\x85\u2028\u2029\ufeff"
         for char in raw
     ):
         raise Problem("the pinned PM scanner template has an unsupported line separator")
