@@ -1,0 +1,88 @@
+name: moshi-workspace
+x-restricted: &restricted
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  restart: unless-stopped
+  pids_limit: 96
+  mem_limit: 256m
+  cpus: 0.5
+  logging:
+    driver: json-file
+    options: {max-size: "3m", max-file: "2"}
+  sysctls:
+    net.ipv4.ip_forward: "0"
+    net.ipv6.conf.all.disable_ipv6: "1"
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+
+services:
+  workspace:
+    <<: *restricted
+    image: ${WORKSPACE_IMAGE:?}
+    platform: linux/amd64
+    pull_policy: never
+    user: "10001:10001"
+    init: true
+    command: [/usr/local/bin/start-workspace]
+    cpus: 1.5
+    pids_limit: 192
+    mem_limit: 1g
+    environment:
+      HOME: /home/moshi
+      HTTPS_PROXY: http://egress:3128
+      HTTP_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1
+    dns: [127.0.0.1]
+    volumes:
+      - home:/home/moshi
+      - identities:/var/lib/moshi-hostkeys:ro
+      - access:/var/lib/moshi-access:ro
+    networks: [inbound, outbound]
+  ingress:
+    <<: *restricted
+    image: ${INGRESS_IMAGE:?}
+    platform: linux/amd64
+    pull_policy: never
+    user: "10003:10003"
+    command: [/usr/sbin/haproxy, -W, -db, -f, /etc/moshi-ingress/haproxy.cfg]
+    depends_on: [workspace]
+    volumes:
+      - type: bind
+        source: ${INGRESS_DIR:?}
+        target: /etc/moshi-ingress
+        read_only: true
+        bind: {create_host_path: false}
+    ports:
+      - "${TAILNET_IP:?}:2224:2224/tcp"
+    networks: [edge, inbound]
+  egress:
+    <<: *restricted
+    image: ${EGRESS_IMAGE:?}
+    platform: linux/amd64
+    pull_policy: never
+    user: "13:13"
+    command: [/usr/sbin/squid, -N, -f, /etc/moshi-egress/squid.conf]
+    volumes:
+      - type: bind
+        source: ${EGRESS_DIR:?}
+        target: /etc/moshi-egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [internet, outbound]
+networks:
+  inbound: &isolated
+    internal: true
+    enable_ipv6: false
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  outbound: *isolated
+  edge:
+    enable_ipv6: false
+  internet:
+    enable_ipv6: false
+volumes:
+  home: {external: true, name: "${HOME_VOLUME:?}"}
+  identities: {external: true, name: "${IDENTITIES_VOLUME:?}"}
+  access: {external: true, name: "${ACCESS_VOLUME:?}"}

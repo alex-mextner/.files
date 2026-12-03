@@ -277,3 +277,8 @@ enabled = true
 hosts = ["odroidn2"]
 restart_units = ["aisis-dashboard.service"]
 autoheal = true
+
+# The module reads this host's source address and phone identity from private
+# machine-local configuration before exposing its isolated SSH endpoint.
+[modules.moshi-workspace]
+enabled = true

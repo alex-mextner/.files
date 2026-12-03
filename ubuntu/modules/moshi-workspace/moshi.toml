@@ -1,0 +1,10 @@
+[gateway]
+listen = "127.0.0.1:24543"
+always_on_discovery = false
+scan_ports = []
+usage_collection = false
+auto_update = "off"
+git_background_fetch = false
+host_metrics = false
+inline_visuals = false
+proxy = "http://egress:3128"

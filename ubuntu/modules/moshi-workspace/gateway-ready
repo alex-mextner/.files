@@ -1,0 +1,41 @@
+#!/usr/bin/python3
+"""Return success only for active encryption and approved gateway settings."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import tomllib
+
+
+def ready():
+    required = tomllib.loads(Path("/etc/moshi/moshi.toml").read_text())["gateway"]
+    active = tomllib.loads((Path.home() / ".config/moshi/config.toml").read_text())[
+        "gateway"
+    ]
+    if any(
+        type(active.get(k)) is not type(v) or active[k] != v
+        for k, v in required.items()
+    ):
+        return False
+    result = subprocess.run(
+        ["moshi-hook", "e2ee", "status", "--json"],
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    state = json.loads(result.stdout)
+    return (
+        state.get("policy") == "on"
+        and type(state.get("epoch")) is int
+        and state["epoch"] > 0
+        and isinstance(state.get("kid"), str)
+        and len(state["kid"]) > 0
+    )
+
+
+try:
+    sys.exit(0 if ready() else 1)
+except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    sys.exit(1)

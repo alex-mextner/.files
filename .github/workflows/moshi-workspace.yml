@@ -1,0 +1,23 @@
+name: Moshi workspace
+on:
+  pull_request:
+    paths:
+      - ubuntu/modules/moshi-workspace/**
+      - .github/workflows/moshi-workspace.yml
+  push:
+    branches: [master]
+    paths:
+      - ubuntu/modules/moshi-workspace/**
+      - .github/workflows/moshi-workspace.yml
+permissions:
+  contents: read
+jobs:
+  isolated-workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify confined workspace on a disposable runner
+        run: ubuntu/modules/moshi-workspace/tests/integration.sh

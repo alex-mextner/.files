@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+umask 077
+log=$(mktemp "/tmp/moshi-enroll-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.log")
+notice() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log" >&2; }
+rc=0
+trap 'rc=$?; unset MOSHI_PAIRING_TOKEN; notice "enrollment exited code=$rc elapsed=${SECONDS}s log=$log"' EXIT
+notice "enrolling this empty workspace log=$log"
+test -t 0 || { notice "open an interactive SSH terminal to enroll"; exit 2; }
+exec 9>/tmp/moshi-enrollment.lock
+flock -n 9 || { notice "encrypted gateway or another enrollment is active"; exit 1; }
+export MOSHI_HOOK_SKIP_FIRST_RUN=1
+paired=$(moshi-hook status --json | python3 -c 'import json,sys; v=json.load(sys.stdin)["paired"]; assert type(v) is bool; print(str(v).lower())')
+if [ "$paired" = false ]; then
+    read -rsp 'Paste the one-time Moshi pairing token: ' MOSHI_PAIRING_TOKEN
+    printf '\n' >&2
+    test -n "$MOSHI_PAIRING_TOKEN"
+    export MOSHI_PAIRING_TOKEN
+    moshi-hook pair --name moshi-workspace --store file >/dev/null 2>&1 || { notice "pairing failed; check the phone token"; exit 1; }
+    unset MOSHI_PAIRING_TOKEN
+elif /etc/moshi/gateway-ready; then
+    notice "existing encrypted identity is already enrolled"
+    exit 0
+fi
+moshi-hook e2ee enable >/dev/null 2>&1 || { notice "encryption enable failed; agent hooks remain stopped"; exit 1; }
+/etc/moshi/gateway-ready || { notice "encryption status requires operator verification; daemon remains stopped"; exit 1; }
+notice "encryption confirmed; restart the workspace using the host module to activate hooks"
