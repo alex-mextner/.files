@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import pytest
+from paired_probe_fixture import fixture_reply, install_paired_runtime
 
 MODULE = Path(__file__).resolve().parents[1]
 RELOGIN = MODULE / "relogin"
@@ -91,6 +92,7 @@ class DevTools:
 
     def __init__(self, tabs, answer, hang=False):
         self.tabs, self.answer, self.hang, self.raw, self.expressions = tabs, answer, hang, None, []
+        self.probes = []
         owner = self
 
         class Handler(socketserver.BaseRequestHandler):
@@ -115,6 +117,14 @@ class DevTools:
             head += chunk
         request = head.decode("latin-1")
         path = request.split(" ", 2)[1]
+        if path.startswith("/fixture/session?"):
+            value = fixture_reply(self, path)
+            if self.hang:
+                time.sleep(30)
+                return
+            body = json.dumps(value).encode()
+            sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+            return
         if path == "/json/list":
             body = json.dumps(
                 [{"type": t["type"], "url": t["url"], "webSocketDebuggerUrl": f"ws://127.0.0.1:{self.port}/devtools/page/{i}"} for i, t in enumerate(self.tabs)]
@@ -228,6 +238,7 @@ class Sandbox:
         self.root = tmp_path
         self.home = tmp_path / "home"
         self.home.mkdir()
+        install_paired_runtime(self.home)
         self.state = tmp_path / "state"
         (self.state / "active").mkdir(parents=True)
         self.events = tmp_path / "events.log"
@@ -317,9 +328,8 @@ def test_check_is_done_when_the_open_chatgpt_tab_is_signed_in_with_the_glide_dom
 def test_check_never_asks_the_page_for_more_than_the_domain(box, devtools):
     server = devtools([CHATGPT_TAB], session("glide.vc"))
     box.call("check", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port))
-    (expression,) = server.expressions
-    assert "/api/auth/session" in expression
-    assert "token" not in expression.lower()
+    assert server.expressions == [], "relogin delegates browser transport to PM"
+    assert server.probes == [{"account": "glide.vc", "open_tab": False}]
 
 
 def test_check_names_the_wrong_account_by_its_domain_only(box, devtools):
@@ -761,7 +771,7 @@ def test_live_fails_when_signed_out(box, devtools):
 
 # -- check --refuse-other (the home guardian unit's ExecStartPre: only another account blocks the start) ------------------
 
-REFUSE = {"CHATGPT_RELOGIN_DOMAIN": "gmail.com", **LIVE_FAST}
+REFUSE = {"CHATGPT_RELOGIN_DOMAIN": "gmail.com", "CHATGPT_RELOGIN_ACCOUNT": "home", **LIVE_FAST}
 
 
 def test_refuse_other_passes_the_required_domain(box, devtools):
@@ -793,6 +803,7 @@ def test_refuse_other_opens_a_chatgpt_tab_in_a_browser_that_has_none_and_refuses
     without opening one the check would be blind exactly after a restart. The tab stays: the guardian itself needs it."""
     server = devtools([NEWTAB], session("app.glide.vc"), kind=TabbedDevTools)
     done = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
+    # The fake admission becomes available within this invocation's existing budget.
     assert done.returncode == 1, done.stdout + done.stderr
     assert "app.glide.vc" in done.stdout and "@" not in done.stdout + done.stderr
     assert server.requests == [("PUT", "/json/new?https://chatgpt.com/")]

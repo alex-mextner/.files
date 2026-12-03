@@ -9,6 +9,7 @@ import os
 import subprocess
 import time
 
+from paired_probe_fixture import install_paired_runtime
 from test_control_audit_install import between, harness
 from test_install import fake_bin, home  # noqa: F401  (fixtures)
 from test_relogin import CHATGPT_TAB, devtools, session  # noqa: F401  (devtools is a fixture)
@@ -20,6 +21,7 @@ HOME_UNIT = "chatgpt-guardian-home"
 
 def down_hint(home, *, port, domain, units=(HOME_UNIT,), fast=True):
     """What apply prints for `units` that stayed down; `fast` gives relogin the tests' own short waits instead of apply's bounds."""
+    install_paired_runtime(home)
     body = f"home_domain={domain!r}\nhome_port={port}\n{HINT_FUNCTIONS}\ndown_hint {' '.join(units)}"
     env = {**os.environ, "UBUNTU_TWEAK_LANG": "en"}
     env.pop("UBUNTU_TWEAK_MODULE_CONFIG", None)

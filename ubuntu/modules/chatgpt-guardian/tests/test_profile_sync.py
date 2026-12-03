@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from paired_probe_fixture import install_paired_runtime
 from test_relogin import (
     CHATGPT_TAB,
     FAKE_SYSTEMCTL,
@@ -94,6 +95,7 @@ class Sandbox:
         self.root = tmp_path
         self.home = tmp_path / "home"
         self.home.mkdir()
+        install_paired_runtime(self.home)
         self.state = tmp_path / "state"
         (self.state / "active").mkdir(parents=True)
         self.events = tmp_path / "events.log"
@@ -596,8 +598,10 @@ def test_a_browser_that_restarts_without_a_chatgpt_tab_gets_a_temporary_one(box)
     box.browser.close()
     box.browser = TabbedDevTools([NEWTAB], session("gmail.com"))
     done = box.call("pull", "home", CHATGPT_PROFILE_SYNC_PORT=str(box.browser.port))
+    # This fake admission settles within the original account budget; the next admitted question confirms it.
     assert done.returncode == 0, done.stdout + done.stderr
-    assert box.browser.requests == [("PUT", "/json/new?https://chatgpt.com/")]  # and the tab stays: the guardian's start check needs it
+    assert "gmail.com" in done.stdout
+    assert box.browser.requests == [("PUT", "/json/new?https://chatgpt.com/")]
     assert any(tab["url"] == "https://chatgpt.com/" for tab in box.browser.tabs)
 
 

@@ -321,7 +321,7 @@ home_display_tokens() { # the template tokens that switch the home account betwe
 }
 home_relogin_tokens() { # the template tokens of the home account's required domain (home_email_domain); both empty without one
   if [ -n "$home_domain" ]; then
-    home_relogin_env=$'# The email domain the home account must have (home_email_domain): the guardian does not start while the browser shows another one.\nEnvironment=CHATGPT_RELOGIN_DEVTOOLS_PORT='"$home_port"$'\nEnvironment=CHATGPT_RELOGIN_DOMAIN='"$home_domain"
+    home_relogin_env=$'# The email domain the home account must have (home_email_domain): the guardian does not start while the browser shows another one.\nEnvironment=CHATGPT_RELOGIN_ACCOUNT=home\nEnvironment=CHATGPT_RELOGIN_DEVTOOLS_PORT='"$home_port"$'\nEnvironment=CHATGPT_RELOGIN_DOMAIN='"$home_domain"
     home_relogin_guard="ExecStartPre=$here/relogin check --refuse-other"
   else
     home_relogin_env=""; home_relogin_guard=""
@@ -526,38 +526,9 @@ stale_list() {
   if [ -e "$units_dir/guardian-tunnel.service.d/90-pc.conf" ]; then echo "$units_dir/guardian-tunnel.service.d/90-pc.conf"; fi
   return 0
 }
-login_state() { # login_state PORT: yes | no | unreachable (no CDP answer). Opens a short-lived chatgpt.com tab when none is open.
-  [ -x "$vpy" ] || { echo unreachable; return 0; }
-  # The probe prints exactly one word; any failure before it means no answer (unreachable), and the whole call is time-boxed.
-  timeout 90 "$vpy" -B - "$1" <<'PY' 2>/dev/null || echo unreachable
-import sys
-from playwright.sync_api import sync_playwright
-
-# A challenge page or a non-JSON answer means the profile needs a human: that is "no", not a dead browser.
-FETCH = """async () => { try { const r = await fetch('/api/auth/session', {credentials: 'include', signal: AbortSignal.timeout(20000)}); const j = await r.json(); return !!(j && j.user) } catch (e) { return false } }"""
-answer = "unreachable"
-with sync_playwright() as p:
-    browser = p.chromium.connect_over_cdp("http://127.0.0.1:" + sys.argv[1], timeout=8000)
-    try:
-        context = browser.contexts[0]
-        pages = [pg for pg in context.pages if pg.url.startswith("https://chatgpt.com")]
-        opened = None
-        if not pages:
-            opened = context.new_page()
-            opened.goto("https://chatgpt.com/", wait_until="domcontentloaded", timeout=20000)
-            pages = [opened]
-        try:
-            answer = "yes" if pages[0].evaluate(FETCH) else "no"
-        finally:
-            if opened is not None:
-                opened.close()
-    finally:
-        try:
-            browser.close()
-        except Exception:
-            pass
-print(answer)
-PY
+login_state() { # login_state WORKSPACE PORT: one isolated, admitted session check
+  if [ ! -x "$vpy" ] || [ ! -x "$here/session-probe" ]; then echo probe-failed; return; fi
+  "$here/session-probe" "$1" "$2" 80 --open-tab --state 2>/dev/null || echo probe-failed
 }
 
 if [ "$mode" = wrapper ]; then sync_wrapper_text; exit 0; fi
@@ -905,42 +876,52 @@ if [ "$audit_timers" = true ]; then
   done
 fi
 # logins live in the browser profiles: report, never fake. The --apply guardian of a workspace is enabled and
-# started only once its profile is signed in.
+# started only once its profile is signed in. Expected admission deferral leaves existing units alone.
 signed_out=()
 unreachable=()
+login_waiting=()
+login_deferred=()
+login_unconfirmed=()
+probe_failed=()
 desktop_browser=0
 login_held=()
 for ws in "${workspaces[@]}"; do
   if ! hold_profile "$ws"; then login_held+=("$ws"); continue; fi
   state=unreachable
   for _ in $(seq "$login_attempts"); do
-    state=$(login_state "${ws_port[$ws]}")
+    state=$(login_state "$ws" "${ws_port[$ws]}")
     [ "$state" != unreachable ] && break
     sleep "$login_wait"
   done
   case "$state" in
-    yes)
+    yes|waiting)
+      if [ "$state" = waiting ]; then
+        login_waiting+=("$ws")
+        is_active "chatgpt-guardian-${ws_unit[$ws]}" || login_deferred+=("$ws")
+      fi
       # the --private-display flag claims that no human window is shared: never start the guardian against a browser that is still on the desktop
       if [ "$ws" = home ] && home_browser_on_desktop; then
         desktop_browser=1
         # a running guardian would take the flag from its next restart
         if is_active chatgpt-guardian-home; then sc stop chatgpt-guardian-home.service; fi
-      else
+      elif [ "$state" = yes ]; then
         enable_unit "chatgpt-guardian-${ws_unit[$ws]}"; start_unit "chatgpt-guardian-${ws_unit[$ws]}"
       fi ;;
     no) signed_out+=("$ws") ;;
-    *) unreachable+=("$ws") ;;
+    unreachable) unreachable+=("$ws") ;;
+    unconfirmed) login_unconfirmed+=("$ws") ;;
+    *) probe_failed+=("$ws") ;;
   esac
   release_profile
 done
 
 # The home guardian refuses to start while the home browser shows another account (its ExecStartPre `relogin check --refuse-other`):
 # that unit is down for a reason apply can name, not for want of a display. Fails unless the check itself refuses (exit 1).
-# It is only a hint on an error path, so it never waits like the guardian's own start check (30 s + 40 s by default): 5 s + 10 s.
+# It is only a hint on an error path: one five-second account budget, plus the bridge's bounded cleanup margin.
 home_refusal() {
   local out rc=0
   [ -n "$home_domain" ] || return 1
-  out=$(CHATGPT_RELOGIN_DOMAIN="$home_domain" CHATGPT_RELOGIN_DEVTOOLS_PORT="$((10#$home_port))" \
+  out=$(CHATGPT_RELOGIN_ACCOUNT=home CHATGPT_RELOGIN_DOMAIN="$home_domain" CHATGPT_RELOGIN_DEVTOOLS_PORT="$((10#$home_port))" \
     CHATGPT_RELOGIN_ACCOUNT_TIMEOUT="${CHATGPT_RELOGIN_ACCOUNT_TIMEOUT:-5}" CHATGPT_RELOGIN_PROBE_TIMEOUT="${CHATGPT_RELOGIN_PROBE_TIMEOUT:-10}" \
     "$here/relogin" check --refuse-other 2>&1) || rc=$?
   [ "$rc" = 1 ] || return 1
@@ -975,6 +956,12 @@ fi
 if [ ${#login_held[@]} -gt 0 ]; then
   echo "login session in progress for ${login_held[*]} (relogin / profile-sync / the login helper holds the profile): its units, DevTools port and sign-in were left alone"
 fi
+if [ ${#login_waiting[@]} -gt 0 ]; then
+  echo "sign-in check for ${login_waiting[*]} is waiting for shared request admission; no sign-in or new activation is claimed"
+fi
+if [ ${#probe_failed[@]} -gt 0 ]; then
+  die "the paired PM/Guardian sign-in probe failed for ${probe_failed[*]}: check the managed runtime and its local coordination state; sign-in is unconfirmed"
+fi
 if [ ${#unreachable[@]} -gt 0 ]; then
   echo "the DevTools port of ${unreachable[*]} did not answer: its browser is not up (journalctl --user -u chatgpt-guardian-<workspace>-browser)" >&2
   exit 1
@@ -986,4 +973,11 @@ if [ ${#signed_out[@]} -gt 0 ]; then
   if [ "$home_private_display" = true ]; then home_login="home = its private display :112 (no window on this desktop: stop the home units and sign in with a normal Chrome window on the profile ~/.local/share/agent-tools/chatgpt-guardian/profiles/home), DevTools port $home_port"
   else home_login="home = the browser window on this desktop, DevTools port $home_port"; fi
   manual "sign in to ChatGPT in the guardian browser profile(s): ${signed_out[*]} ($home_login; glide.vc = the private display :111, port $glide_port: run finish-setup, its step glide-chatgpt-login stops the glide units, opens the profile in a normal Chrome window, waits until you have signed in and closed it and starts the units again); then run apply again"
+fi
+
+if [ ${#login_unconfirmed[@]} -gt 0 ]; then
+  manual "the ChatGPT session of ${login_unconfirmed[*]} could not be confirmed from the browser; no signed-out verdict was observed; inspect the browser condition and run apply again"
+fi
+if [ ${#login_deferred[@]} -gt 0 ]; then
+  manual "new sender activation for ${login_deferred[*]} is deferred by shared request admission; existing guarded units and policy were left in place; run apply again after the wait"
 fi

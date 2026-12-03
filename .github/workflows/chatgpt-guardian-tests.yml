@@ -1,0 +1,43 @@
+name: guardian-module
+
+on:
+  pull_request:
+    paths:
+      - "ubuntu/modules/chatgpt-guardian/**"
+      - "ubuntu/machines/ubuntu-pc/machine.toml"
+      - ".github/workflows/chatgpt-guardian-tests.yml"
+  push:
+    branches: [master]
+    paths:
+      - "ubuntu/modules/chatgpt-guardian/**"
+      - "ubuntu/machines/ubuntu-pc/machine.toml"
+      - ".github/workflows/chatgpt-guardian-tests.yml"
+
+permissions: {}
+
+concurrency:
+  group: guardian-module-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-tests:
+    name: Guardian module isolated tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install test runner
+        run: |
+          python3 -m venv /tmp/guardian-module-tests
+          /tmp/guardian-module-tests/bin/python -m pip install pytest==8.4.2
+      - name: Check shell syntax
+        run: |
+          bash -n ubuntu/modules/chatgpt-guardian/install.sh
+          bash -n ubuntu/modules/chatgpt-guardian/revive
+      - name: Exercise isolated module contracts and lifecycle
+        run: /tmp/guardian-module-tests/bin/python -m pytest -q ubuntu/modules/chatgpt-guardian/tests

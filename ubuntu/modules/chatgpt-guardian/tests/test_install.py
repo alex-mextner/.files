@@ -435,7 +435,7 @@ def test_home_guardian_without_a_domain_declares_nothing(home, fake_bin):
 @pytest.mark.parametrize("private", [False, True])
 def test_home_guardian_with_a_domain_refuses_another_account_before_starting(home, fake_bin, private):
     text = rendered(home, fake_bin, "chatgpt-guardian-home", domain="gmail.com", private=private)
-    assert unit_lines(text, "Environment") == ["CHATGPT_RELOGIN_DEVTOOLS_PORT=9226", "CHATGPT_RELOGIN_DOMAIN=gmail.com"]
+    assert unit_lines(text, "Environment") == ["CHATGPT_RELOGIN_ACCOUNT=home", "CHATGPT_RELOGIN_DEVTOOLS_PORT=9226", "CHATGPT_RELOGIN_DOMAIN=gmail.com"]
     # the tolerant check, never glide's `check --live`: a restarted home browser has no chatgpt.com tab and revive opens one for glide only
     assert unit_lines(text, "ExecStartPre")[-1] == f"{MODULE}/relogin check --refuse-other"
     assert "--live" not in text
@@ -539,7 +539,11 @@ def test_the_wrapper_hands_profile_sync_the_options_of_the_machine(home, fake_bi
     wrapper.chmod(0o755)
     config = re.search(r"UBUNTU_TWEAK_MODULE_CONFIG='(.*)'", done.stdout).group(1)
     assert json.loads(config) == {"home_port": 9300, "glide_port": 9301, "glide_email_domain": "app.glide.vc", "home_email_domain": ""}
-    # run it: `status` asks the two DevTools ports of this machine and reads nothing else (a temp HOME has no profiles)
+    # Use the paired-runtime process double; a temp HOME otherwise has no probe dependency.
+    from paired_probe_fixture import install_paired_runtime
+
+    install_paired_runtime(home)
+    # `status` asks the two test ports and reads no real profiles.
     env = {**os.environ, "HOME": str(home), "UBUNTU_TWEAK_LANG": "en", "CHATGPT_RELOGIN_PROBE_TIMEOUT": "1"}
     env.pop("UBUNTU_TWEAK_MODULE_CONFIG", None)
     status = subprocess.run([str(wrapper), "status"], env=env, capture_output=True, text=True, timeout=60, check=False)

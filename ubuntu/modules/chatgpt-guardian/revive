@@ -42,14 +42,15 @@ start() { # start UNIT...: clear a failed state and its start-limit counter, the
 open_chat_tab() { # open_chat_tab PORT: make sure the browser on PORT shows one chatgpt.com page; never touches an existing tab
   # The glide sender's ExecStartPre (`relogin check --live`) asks a chatgpt.com tab who is signed in and refuses to start without
   # one. After a browser restart that restored nothing (2026-11-06 22:55: a crashed profile showed only chrome://newtab/) that
-  # gate is a permanent deadlock, so the restart hook opens the one tab itself, through the same loopback DevTools HTTP
-  # endpoint the Guardian's own startup restore uses (PUT /json/new). It waits for DevTools, then REVIVE_TAB_SETTLE seconds for
-  # --restore-last-session to bring its tabs back, and only then opens https://chatgpt.com/ if no page is on that origin.
+  # gate needs a page after restart. Wait for DevTools and session restore first, then ask the paired PM probe
+  # to open the missing page through shared admission. An active backend hold leaves this step waiting.
+  # Existing tabs are only inventoried locally; they are never navigated by this hook.
   # No credential is typed and the signed-in state stays whatever the persistent profile holds (relogin --live judges it).
-  "${REVIVE_PYTHON:-/usr/bin/python3}" - "$1" "${REVIVE_TAB_WAIT:-60}" "${REVIVE_TAB_SETTLE:-15}" <<'PY'
-import json, sys, time, urllib.parse, urllib.request
+  "${REVIVE_PYTHON:-/usr/bin/python3}" - "$1" "${REVIVE_TAB_WAIT:-60}" "${REVIVE_TAB_SETTLE:-15}" "$(dirname -- "${BASH_SOURCE[0]}")/session-probe" <<'PY'
+import json, subprocess, sys, time, urllib.parse, urllib.request
 
 port, wait, settle = int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3])
+probe = sys.argv[4]
 base = f"http://127.0.0.1:{port}"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -83,13 +84,22 @@ while not on_chatgpt(tabs) and time.monotonic() - up < settle:
 if on_chatgpt(tabs):
     print("revive: a chatgpt.com tab is already open")
     sys.exit(0)
-request = urllib.request.Request(base + "/json/new?" + urllib.parse.quote("https://chatgpt.com/", safe=""), method="PUT")
 try:
-    opener.open(request, timeout=10).close()
-except (OSError, ValueError) as error:
-    print(f"revive: could not open https://chatgpt.com/: {type(error).__name__}")
-    sys.exit(1)
-print("revive: opened https://chatgpt.com/ (the browser showed no chatgpt.com tab)")
+    # The isolated bridge allows five seconds for cleanup after its ten-second probe.
+    # Keep this outer timeout longer so a normal bridge verdict is not killed at the boundary.
+    done = subprocess.run([probe, "glide.vc", str(port), "10", "--open-tab", "--state"],
+                          capture_output=True, text=True, timeout=18)
+    state = done.stdout.strip() if not done.returncode else "probe-failed"
+except (OSError, subprocess.TimeoutExpired):
+    state = "probe-failed"
+if state in ("yes", "no"):
+    print("revive: the admitted session probe reached a chatgpt.com tab")
+    sys.exit(0)
+if state == "waiting":
+    print("revive: ChatGPT navigation is waiting for shared request admission")
+    sys.exit(0)
+print("revive: the paired PM/Guardian probe is unavailable; navigation or sign-in could not be confirmed")
+sys.exit(1)
 PY
 }
 
