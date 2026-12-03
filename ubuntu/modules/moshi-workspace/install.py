@@ -118,8 +118,7 @@ def providers(args, previous):
     return selected
 
 
-def configure(args):
-    previous = config() if TRUST.exists() else {}
+def selected_key(args, previous):
     public = (
         previous.get("public_key", "") if previous.get("phone") == args.phone else ""
     )
@@ -127,6 +126,17 @@ def configure(args):
         if args.public_key.stat().st_size > 4096:
             raise ValueError("public-key file too large")
         public = key(args.public_key.read_text())
+    if previous and retired(previous).exists():
+        if not args.public_key:
+            return ""
+        if public == previous.get("public_key"):
+            raise ValueError("this phone key was retired; supply a fresh dedicated key")
+    return public
+
+
+def configure(args):
+    previous = config() if TRUST.exists() else {}
+    public = selected_key(args, previous)
     selected = providers(args, previous)
     replace = bool(previous.get("public_key")) and (
         public != previous["public_key"] or previous["phone"] != args.phone
@@ -602,6 +612,24 @@ def stop_owned(action):
     notice("workspace containers stopped")
 
 
+def gateway_serving(cid):
+    verify = "import socket; socket.create_connection(('127.0.0.1',24543),1).close()"
+    return (
+        subprocess.run(
+            ["docker", "exec", cid, "/etc/moshi/gateway-ready"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+        and subprocess.run(
+            ["docker", "exec", cid, "python3", "-c", verify],
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    )
+
+
 def apply_or_activate(args, conf, tags):
     if args.action == "activate" and not retired(conf).exists():
         (STATE / "paused").unlink(missing_ok=True)
@@ -611,7 +639,20 @@ def apply_or_activate(args, conf, tags):
         if not wait_ready(conf, tags):
             compose(conf, tags, "down")
             return 1
-        return 0
+        cid = compose(
+            conf, tags, "ps", "--status", "running", "-q", "workspace", capture=True
+        )
+        for _ in range(6):
+            if gateway_serving(cid):
+                notice(
+                    "encrypted gateway is listening; verify an event on the paired phone"
+                )
+                return 0
+            time.sleep(1)
+        notice(
+            "needs manual: SSH available; encrypted gateway is not serving. Complete enrollment and verify the active key."
+        )
+        return 10
     return res
 
 
@@ -665,6 +706,7 @@ def status(conf, tags):
                 )
             )
             print("encryption policy:", policy.get("policy", "unknown"))
+            print("encrypted gateway listening:", gateway_serving(cid))
     print(
         "Phone-side login, notification delivery and scoped provider sign-in require independent verification."
     )

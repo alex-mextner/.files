@@ -57,7 +57,20 @@ if docker exec "$workspace" curl --noproxy '*' -sS --max-time 3 https://1.1.1.1/
 if docker exec "$workspace" getent hosts example.org; then exit 1; fi
 if ssh -p 2224 -i "$scratch/phone" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known" -o ConnectTimeout=3 moshi@100.64.42.1 true; then exit 1; fi
 # A lost apply marker must never make a real running stack immune to revocation.
+cp "$XDG_CONFIG_HOME/moshi-workspace/trust.json" "$scratch/old-trust"
 rm "$XDG_STATE_HOME/moshi-workspace/applied"
 ./install.py revoke
 test -z "$(docker ps -q --filter label=com.docker.compose.project=moshi-workspace)"
 if ./install.py check; then exit 1; else test "$?" = 3; fi
+
+# A crash after quarantine but before writing the new trust configuration must
+# never inherit or explicitly reauthorize the previous phone's public key.
+cp "$scratch/old-trust" "$XDG_CONFIG_HOME/moshi-workspace/trust.json"
+if ./install.py configure --server 100.64.42.1 --phone 100.64.42.2 --public-key "$scratch/phone.pub"; then exit 1; fi
+./install.py configure --server 100.64.42.1 --phone 100.64.42.2
+python3 - "$XDG_CONFIG_HOME/moshi-workspace/trust.json" "$scratch/old-trust" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as current, open(sys.argv[2]) as old:
+    new = json.load(current)
+    assert not new["public_key"] and new["generation"] != json.load(old)["generation"]
+PYTHON
