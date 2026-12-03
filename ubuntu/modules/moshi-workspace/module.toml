@@ -1,0 +1,11 @@
+description = "Moshi mobile workspace with SSH, tmux and agent hooks isolated from the desktop account"
+enabled = false
+order = 181
+manual = "Authorize an iPhone public key and verify the host fingerprint before pairing in Moshi. See the module README."
+
+[source]
+kind = "system"
+root = false
+install = "install.py apply"
+check = "install.py check"
+preview = "install.py plan"

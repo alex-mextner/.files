@@ -1,0 +1,44 @@
+#!/bin/bash
+set -eu
+umask 077
+log=$(mktemp "/tmp/moshi-workspace-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.log")
+notice() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log" >&2; }
+rc=0
+trap 'rc=$?; notice "workspace exited code=$rc elapsed=${SECONDS}s log=$log"' EXIT
+notice "starting isolated workspace log=$log"
+export HOME=/home/moshi
+cd "$HOME/work"
+test -s /var/lib/moshi-hostkeys/ssh_host_ed25519_key
+test -s "$HOME/.config/moshi/config.toml"
+export MOSHI_HOOK_SKIP_FIRST_RUN=1
+# The unpaired CLI reports policy=off. Stay SSH-only until the active key is proven.
+/usr/sbin/sshd -D -e -f /etc/moshi/sshd_config &
+sshd=$!
+hook=
+trap 'kill "${hook:-$sshd}" "$sshd" 2>/dev/null || :' TERM INT
+if /etc/moshi/gateway-ready; then
+    exec 9>/tmp/moshi-enrollment.lock
+    if flock -n 9 && moshi-hook install --target omp,codex >/dev/null 2>&1; then
+        moshi-hook serve --gateway-listen 127.0.0.1:24543 >/dev/null 2>&1 &
+        hook=$!
+        notice "encrypted agent gateway started"
+    else
+        notice "hook enrollment or installation incomplete; SSH remains available"
+    fi
+else
+    notice "SSH only; no verified encryption or gateway configuration"
+fi
+set +e
+if [[ -n "$hook" ]]; then
+    ended=
+    wait -n -p ended "$hook" "$sshd"
+    if [[ "${ended:-}" == "$sshd" ]]; then
+        kill "$hook" 2>/dev/null || :
+        exit 1
+    fi
+    notice "hook daemon stopped; SSH remains available"
+    hook=
+    exec 9>&-
+fi
+wait "$sshd"
+exit "$?"
