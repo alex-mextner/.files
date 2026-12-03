@@ -704,6 +704,33 @@ native_setup() {
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertEqual(self.calls_after(), [])
 
+    def test_ambiguous_byte_order_marks_are_refused_before_any_action(self):
+        variants = {
+            "service": self.service.replace("Description=Fixture", "\ufeffDescription=Fixture"),
+            "timer": self.timer.replace("Unit=", "\ufeffUnit="),
+        }
+        for kind, changed in variants.items():
+            with self.subTest(kind=kind):
+                template = self.templates / f"{UNIT}.{kind}"
+                original = template.read_text(encoding="utf-8")
+                template.write_text(changed, encoding="utf-8")
+                result = self.setup("--verify-templates", enabled=False)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("unsupported", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(self.calls_after(), [])
+                template.write_text(original, encoding="utf-8")
+
+    def test_deferred_policy_failure_keeps_its_diagnostic_reason(self):
+        self.executable(self.home / ".local/bin/chatgpt-guardian", "import sys\nsys.exit(75)\n")
+        result = self.activation_tail()
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertIn("Guardian home policy is unavailable", result.stdout)
+        self.assertIn("Guardian home policy is unavailable", result.stderr.splitlines()[-1])
+        self.assertNotIn("drift:", result.stdout)
+        self.assertEqual(self.mutations(), [])
+        self.assertFalse((self.home / ".config/pm-native-stall/home.env").exists())
+
     def test_converged_scanner_is_not_reported_as_deferred(self):
         self.assertEqual(self.setup().returncode, 0)
         position = len(self.calls_after())
