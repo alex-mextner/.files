@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from paired_probe_fixture import install_paired_runtime
 
 REVIVE = Path(__file__).resolve().parents[1] / "revive"
 
@@ -50,7 +51,11 @@ class FakeDevTools:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self._send(json.dumps(outer.tabs).encode())
+                if self.path.startswith("/fixture/session?"):
+                    outer.created.append("admitted-open")
+                    self._send(b'{"kind":"unavailable","domain":"","reason":"operation-settling"}')
+                else:
+                    self._send(json.dumps(outer.tabs).encode())
 
             def do_PUT(self):
                 outer.created.append(self.path)
@@ -88,9 +93,12 @@ def env(tmp_path):
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     locks = tmp_path / "locks"
     locks.mkdir()
+    home = tmp_path / "home"
+    install_paired_runtime(home)
     # the tab step never reaches the real glide browser (9223) and never waits: a dead port and zero waits
     return {
         **os.environ,
+        "HOME": str(home),
         "REVIVE_SYSTEMCTL": str(stub),
         "STUB_LOG": str(tmp_path / "log"),
         "STUB_FAILED": "",
@@ -193,7 +201,7 @@ def test_glide_browser_with_only_a_new_tab_gets_one_chatgpt_tab_before_its_sende
     fake = devtools([PAGE_NEWTAB, {"type": "service_worker", "url": "https://chatgpt.com/sw.js"}])
     done, calls = revive(env, "after-browser", "glide", CHATGPT_REVIVE_DEVTOOLS_PORT=str(fake.port))
     assert done.returncode == 0, done.stderr
-    assert fake.created == ["/json/new?https%3A%2F%2Fchatgpt.com%2F"]  # a service worker of that origin is not a page
+    assert fake.created == ["admitted-open"]  # a service worker of that origin is not a page
     assert starts(calls) == ["--no-block start chatgpt-guardian-glide-observer.service chatgpt-guardian-glide.service"]
 
 
@@ -208,7 +216,7 @@ def test_glide_browser_that_restored_a_chatgpt_page_gets_no_extra_tab(env, devto
 def test_a_look_alike_host_does_not_count_as_a_chatgpt_page(env, devtools):
     fake = devtools([{"type": "page", "url": "https://chatgpt.com.example/"}])
     revive(env, "after-browser", "glide", CHATGPT_REVIVE_DEVTOOLS_PORT=str(fake.port))
-    assert fake.created == ["/json/new?https%3A%2F%2Fchatgpt.com%2F"]
+    assert fake.created == ["admitted-open"]
 
 
 def test_an_unreachable_browser_never_keeps_the_sender_down(env):

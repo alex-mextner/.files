@@ -8,13 +8,16 @@ type a password into it. This helper is the human part of the `glide-chatgpt-log
   relogin check --live
                   like check, but ONLY the browser's answer counts: exit 0 solely when the browser shows the right
                   domain; an unreachable browser is retried within CHATGPT_RELOGIN_ACCOUNT_TIMEOUT, then exit 1
-                  (never the marker). The glide guardian unit runs it as ExecStartPre, so the sender never starts
+                  (never the marker). A missing page may be opened only through shared admission. Backend holds return
+                  waiting immediately; short admission contention retries within the same total account timeout.
+                  The glide guardian unit runs it as ExecStartPre, so the sender never starts
                   while the browser is signed in to another account.
   relogin check --refuse-other
                   the home guardian's start check (CHATGPT_RELOGIN_DOMAIN and CHATGPT_RELOGIN_DEVTOOLS_PORT from its unit): exit 1
                   ONLY when the browser shows a signed-in account whose email domain is another one. Signed out, an email
                   domain that is not visible, or a browser that cannot be asked (no DevTools answer, no chatgpt.com tab: a
-                  restarted browser has none, within CHATGPT_RELOGIN_ACCOUNT_TIMEOUT) are exit 0, so this check can never keep
+                  restarted browser has none, within CHATGPT_RELOGIN_ACCOUNT_TIMEOUT), dependency failure, or shared
+                  admission waiting are exit 0 with an honest diagnostic. This is no sign-in proof or consent grant; it cannot keep
                   the guardian down for want of a tab, which `check --live` would.
   relogin run     stop the glide.vc guardian units, open the SAME profile in a visible Chrome window on the real
                   desktop, wait until that window is closed, start the units again in dependency order and verify
@@ -34,12 +37,12 @@ browser which account it is signed in to. Whatever happens after step 1 (Chrome 
 is closed) the units are started again.
 
 `check` rule, no question to the owner, nothing secret printed (only `ok` and an email DOMAIN):
-  1. Ask the running browser. Through its DevTools port (module option glide_port, default 9223) take a chatgpt.com
-     tab and evaluate `fetch('/api/auth/session')` in it; the page script returns only {signed in?, domain of the
-     email}, so the address, the cookies and the access token never leave the browser. Done = signed in with the
+  1. Ask the paired PM runtime through session-probe. Its isolated managed Python uses shared admission before
+     asking the running browser on the configured DevTools port. Only the sign-in state and email domain leave
+     the browser; backend holds and busy requests are reported as temporarily unavailable. Done = signed in with the
      domain `glide_email_domain` (module option, default glide.vc). Another domain or signed out = NOT done, and
      the answer of the browser wins over any marker.
-  Only tabs on the real origin https://chatgpt.com count (a look-alike host never runs the page script).
+  PM owns origin validation: only tabs on the real origin https://chatgpt.com may supply the answer.
   2. The browser cannot be asked (units stopped, no DevTools answer, no chatgpt.com tab, an unreadable answer such
      as a challenge page): fall back to the marker file ~/.local/state/ubuntu-tweaks/chatgpt-guardian-glide-login,
      and SAY that it could not ask. Done = the marker exists. The marker is "a re-login window was shown to the
@@ -58,6 +61,7 @@ Environment (all optional; tests and throwaway experiments set them so the real 
   CHATGPT_RELOGIN_GUARDIAN_UNIT / _OBSERVER_UNIT / _BROWSER_UNIT    defaults chatgpt-guardian-glide, -observer, -browser
   CHATGPT_RELOGIN_DEVTOOLS_PORT   default: module option glide_port, else 9223
   CHATGPT_RELOGIN_DOMAIN          email domain the account must have (like glide_email_domain; wins over the module option)
+  CHATGPT_RELOGIN_ACCOUNT         shared admission account: home or glide.vc (default glide.vc; legacy refuse-other with explicit port/domain selects home)
   CHATGPT_RELOGIN_MARKER          default ~/.local/state/ubuntu-tweaks/chatgpt-guardian-glide-login
   CHATGPT_RELOGIN_STOP_TIMEOUT    seconds to stop the units / free the profile (default 120)
   CHATGPT_RELOGIN_VERIFY_TIMEOUT  seconds for the units and the health line of step 5 (default 180: the guardian polls once a minute)
@@ -70,48 +74,28 @@ UBUNTU_TWEAK_FINISH_DRY_RUN=1 makes `run` print what it would do and change noth
 Exit codes: 0 ok, 1 not done / failed, 2 usage or configuration, 130 interrupted.
 """
 
-import base64
 import datetime
 import fcntl
-import hashlib
 import json
+import math
 import os
 import re
-import secrets
 import shlex
 import signal
 import socket
-import struct
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
-from urllib.parse import urlparse
 
 DEFAULT_DOMAIN = "glide.vc"
 DEFAULT_PORT = 9223
 DOMAIN_PATTERN = r"@?[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
-WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-MAX_FRAME_BYTES = 8 * 1024 * 1024
 STOPPED_STATES = ("inactive", "failed", "unknown")  # what is-active says of a unit that is not running (or not loaded)
 HEALTH_LINE = re.compile(r'"health"\s*:\s*"connected"')
-
-# Runs inside the chatgpt.com page. It returns only the sign-in state and the DOMAIN of the account email.
-PAGE_SCRIPT = """(async () => {
-  try {
-    const r = await fetch('/api/auth/session', {credentials: 'include', signal: AbortSignal.timeout(15000)});
-    const j = await r.json();
-    const mail = j && j.user && typeof j.user.email === 'string' ? j.user.email : '';
-    return {state: j && j.user ? 'user' : 'none', domain: mail.includes('@') ? mail.split('@').pop().toLowerCase() : ''};
-  } catch (e) {
-    return {state: 'error', domain: ''};
-  }
-})()"""
 
 TEXT = {
     "en": {
@@ -130,6 +114,11 @@ TEXT = {
         "why_port": "no DevTools answer on port {port}",
         "why_tab": "no chatgpt.com tab is open",
         "why_unreadable": "the session answer was not readable",
+        "why_wait": "request admission is temporarily paused; waiting for another request or its safe completion",
+        "why_cooldown": "waiting for the shared backend cooldown; no request was retried",
+        "why_budget": "the account verification budget ended before a probe could run",
+        "why_dependency": "the paired PM/Guardian probe dependency is unavailable; sign-in could not be checked",
+        "why_refused": "ChatGPT refused the session request; sign-in is unconfirmed",
         "dry_run": "dry run: would stop {units}, open {chrome} with --user-data-dir={profile} on {url}, wait until the window is closed, "
         "start {back} and verify; nothing was changed",
         "no_display": "no graphical session: WAYLAND_DISPLAY and DISPLAY are both unset; run this from a terminal on the desktop",
@@ -173,6 +162,11 @@ TEXT = {
         "why_port": "на порту DevTools {port} нет ответа",
         "why_tab": "нет открытой вкладки chatgpt.com",
         "why_unreadable": "ответ сессии не удалось прочитать",
+        "why_wait": "запрос временно отложен: ожидание другого запроса или его безопасного завершения",
+        "why_cooldown": "ожидание общего ограничения сервера; запрос не повторялся",
+        "why_budget": "время проверки аккаунта истекло до запуска запроса",
+        "why_dependency": "зависимость проверки PM/Guardian недоступна; вход не удалось проверить",
+        "why_refused": "ChatGPT отклонил запрос сессии; вход не подтверждён",
         "dry_run": "пробный запуск: остановил бы {units}, открыл бы {chrome} с --user-data-dir={profile} на {url}, дождался бы закрытия окна, "
         "запустил бы {back} и проверил; ничего не изменено",
         "no_display": "нет графической сессии: не заданы ни WAYLAND_DISPLAY, ни DISPLAY; запусти из терминала на рабочем столе",
@@ -227,6 +221,7 @@ class Settings:
     observer: str
     browser: str
     port: int
+    account: str
     marker: Path
     domain: str
     stop_timeout: float
@@ -250,8 +245,8 @@ def _number(env: dict, name: str, default: float) -> float:
         value = float(raw)
     except ValueError:
         raise ConfigError(f"{name} must be a number: {raw}") from None
-    if value <= 0:
-        raise ConfigError(f"{name} must be positive: {raw}")
+    if not math.isfinite(value) or value <= 0:
+        raise ConfigError(f"{name} must be positive and finite: {raw}")
     return value
 
 
@@ -274,6 +269,9 @@ def load_settings(env: dict) -> Settings:
     port_text = env.get("CHATGPT_RELOGIN_DEVTOOLS_PORT") or str(options.get("glide_port", DEFAULT_PORT))
     if not re.fullmatch(r"[0-9]+", port_text) or not 0 < int(port_text) <= 65535:
         raise ConfigError(TEXT[lang]["bad_option"].format(name="glide_port", why=f"not a port: {port_text}"))
+    account = env.get("CHATGPT_RELOGIN_ACCOUNT", "glide.vc")
+    if account not in ("home", "glide.vc"):
+        raise ConfigError("CHATGPT_RELOGIN_ACCOUNT must be home or glide.vc")
     home = Path(env.get("HOME") or Path.home())
     chrome_option = options.get("chrome", "/usr/bin/google-chrome")
     if not isinstance(chrome_option, str) or not chrome_option:
@@ -295,6 +293,7 @@ def load_settings(env: dict) -> Settings:
         observer=env.get("CHATGPT_RELOGIN_OBSERVER_UNIT") or "chatgpt-guardian-glide-observer",
         browser=env.get("CHATGPT_RELOGIN_BROWSER_UNIT") or "chatgpt-guardian-glide-browser",
         port=int(port_text),
+        account=account,
         marker=Path(env.get("CHATGPT_RELOGIN_MARKER") or home / ".local/state/ubuntu-tweaks/chatgpt-guardian-glide-login"),
         domain=domain.lstrip("@").lower(),
         stop_timeout=_number(env, "CHATGPT_RELOGIN_STOP_TIMEOUT", 120.0),
@@ -308,153 +307,49 @@ def load_settings(env: dict) -> Settings:
     )
 
 
-# -- the browser's answer: DevTools over a loopback WebSocket, standard library only -------------------------------------
+# -- the paired PM runtime's domain-only answer -------------------------------------------------
 
 
 class Probe(NamedTuple):
-    kind: str  # "account" (domain may be empty), "signed-out" or "unavailable"
+    kind: str
     domain: str = ""
-    reason: str = ""  # for "unavailable": a TEXT key
+    reason: str = ""
+    raw_reason: str = ""
 
 
-class WebSocket:
-    """The least of RFC 6455 that Chrome's DevTools needs: one masked text frame out, text frames in."""
-
-    def __init__(self, host: str, port: int, path: str, timeout: float):
-        self.sock = socket.create_connection((host, port), timeout=timeout)
-        self.sock.settimeout(timeout)
-        key = base64.b64encode(secrets.token_bytes(16)).decode()
-        self.sock.sendall(
-            f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode()
-        )
-        head = b""
-        while b"\r\n\r\n" not in head:
-            chunk = self.sock.recv(4096)
-            if not chunk:
-                raise ConnectionError("closed during the handshake")
-            head += chunk
-            if len(head) > 65536:
-                raise ConnectionError("handshake answer too long")
-        text = head.split(b"\r\n\r\n", 1)[0].decode("latin-1")
-        accept = base64.b64encode(hashlib.sha1((key + WEBSOCKET_GUID).encode()).digest()).decode()
-        if " 101 " not in text.split("\r\n", 1)[0] or accept not in text:
-            raise ConnectionError("not a WebSocket answer")
-        self.buffer = head.split(b"\r\n\r\n", 1)[1]
-
-    def close(self) -> None:
-        self.sock.close()
-
-    def _exact(self, count: int) -> bytes:
-        while len(self.buffer) < count:
-            chunk = self.sock.recv(65536)
-            if not chunk:
-                raise ConnectionError("connection closed")
-            self.buffer += chunk
-        data, self.buffer = self.buffer[:count], self.buffer[count:]
-        return data
-
-    def send(self, text: str) -> None:
-        payload = text.encode()
-        mask = secrets.token_bytes(4)
-        size = len(payload)
-        if size < 126:
-            header = bytes([0x81, 0x80 | size])
-        elif size < 65536:
-            header = bytes([0x81, 0x80 | 126]) + struct.pack(">H", size)
-        else:
-            header = bytes([0x81, 0x80 | 127]) + struct.pack(">Q", size)
-        self.sock.sendall(header + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
-
-    def receive(self) -> str:
-        message = b""
-        while True:
-            first, second = self._exact(2)
-            size = second & 0x7F
-            if size == 126:
-                size = struct.unpack(">H", self._exact(2))[0]
-            elif size == 127:
-                size = struct.unpack(">Q", self._exact(8))[0]
-            if size > MAX_FRAME_BYTES or len(message) + size > MAX_FRAME_BYTES:
-                raise ConnectionError("message too large")
-            mask = self._exact(4) if second & 0x80 else b""
-            payload = self._exact(size)
-            if mask:
-                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-            opcode = first & 0x0F
-            if opcode == 0x8:
-                raise ConnectionError("closed by the browser")
-            if opcode in (0x9, 0xA):  # ping / pong: DevTools sends none for this exchange
-                continue
-            message += payload
-            if first & 0x80:
-                return message.decode()
-
-
-def _is_chatgpt(url: str) -> bool:
-    """The real origin only: a look-alike such as https://chatgpt.com.example/ would run the page script for a stranger."""
+def probe(port: int, budget: float, *, account: str = "glide.vc", open_tab: bool = False) -> Probe:
+    """Delegate all session I/O to the paired runtime's shared admission."""
+    command = [str(Path(__file__).with_name("session-probe")), account, str(port), str(budget)]
+    if open_tab:
+        command.append("--open-tab")
     try:
-        parsed = urlparse(url)
-        return parsed.scheme == "https" and parsed.hostname == "chatgpt.com" and parsed.port in (None, 443)
-    except ValueError:
-        return False
+        done = subprocess.run(command, capture_output=True, text=True, timeout=budget + 8)
+        value = json.loads(done.stdout) if not done.returncode and len(done.stdout) <= 4096 else {}
+        return _bridge_answer(value)
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return Probe("unavailable", reason="why_dependency")
 
 
-def _devtools_pages(port: int) -> list[dict]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(f"http://127.0.0.1:{port}/json/list", timeout=5) as answer:
-        tabs = json.load(answer)
-    if not isinstance(tabs, list):
-        return []
-    return [t for t in tabs if isinstance(t, dict) and t.get("type") == "page" and _is_chatgpt(str(t.get("url", ""))) and t.get("webSocketDebuggerUrl")]
+def _bridge_answer(value) -> Probe:
+    if not isinstance(value, dict):
+        return Probe("unavailable", reason="why_dependency")
+    kind, domain, reason = value.get("kind"), value.get("domain", ""), value.get("reason", "")
+    if not isinstance(domain, str) or (domain and re.fullmatch(r"[a-z0-9.-]{1,253}", domain) is None):
+        return Probe("unavailable", reason="why_dependency")
+    if kind == "account":
+        return Probe(kind, domain)
+    if kind == "signed-out" and not domain:
+        return Probe(kind)
+    if kind != "unavailable" or domain or not isinstance(reason, str):
+        return Probe("unavailable", reason="why_dependency")
+    mapped = {
+        "no-devtools": "why_port", "no-chatgpt-tab": "why_tab",
+        "unreadable-answer": "why_unreadable", "site-refused": "why_refused",
+        "traffic-busy": "why_wait", "traffic-spacing": "why_wait",
+        "operation-settling": "why_wait", "backend-cooldown": "why_cooldown",
+    }
+    return Probe("unavailable", reason=mapped.get(reason, "why_dependency"), raw_reason=reason)
 
-
-def _evaluate(ws_url: str, timeout: float) -> dict | None:
-    parsed = urlparse(ws_url)
-    if parsed.hostname not in ("127.0.0.1", "localhost"):
-        return None
-    ws = WebSocket("127.0.0.1", parsed.port or 80, parsed.path, timeout)
-    try:
-        ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": PAGE_SCRIPT, "awaitPromise": True, "returnByValue": True}}))
-        while True:
-            reply = json.loads(ws.receive())
-            if not isinstance(reply, dict):
-                return None
-            if reply.get("id") == 1:
-                break
-    finally:
-        ws.close()
-    result = reply.get("result")
-    inner = result.get("result") if isinstance(result, dict) else None
-    value = inner.get("value") if isinstance(inner, dict) else None
-    return value if isinstance(value, dict) else None
-
-
-def probe(port: int, budget: float) -> Probe:
-    """Ask the running browser who is signed in, within `budget` seconds in all. Never raises: every failure is an
-    'unavailable' with a reason."""
-    deadline = time.monotonic() + budget
-    try:
-        pages = _devtools_pages(port)
-    except (OSError, urllib.error.URLError, ValueError):  # JSONDecodeError is a ValueError
-        return Probe("unavailable", reason="why_port")
-    if not pages:
-        return Probe("unavailable", reason="why_tab")
-    for page in pages[:3]:
-        left = deadline - time.monotonic()
-        if left <= 0.1:
-            break
-        try:
-            value = _evaluate(page["webSocketDebuggerUrl"], min(left, 20.0))
-        except (OSError, ConnectionError, ValueError):
-            continue
-        if not value:
-            continue
-        if value.get("state") == "user":
-            return Probe("account", domain=str(value.get("domain", "")).lower())
-        if value.get("state") == "none":
-            return Probe("signed-out")
-    return Probe("unavailable", reason="why_unreadable")
 
 
 def tell(text: str, *, error: bool = False) -> None:
@@ -498,7 +393,7 @@ def describe_account(settings: Settings, answer: Probe) -> str:
 
 
 def cmd_check(settings: Settings) -> int:
-    answer = probe(settings.port, settings.probe_timeout)
+    answer = probe(settings.port, settings.probe_timeout, account=settings.account)
     if answer.kind == "account" and answer.domain == settings.domain:
         tell(settings.say("ok_account", domain=answer.domain))
         return 0
@@ -515,13 +410,8 @@ def cmd_check(settings: Settings) -> int:
 
 
 def cmd_check_live(settings: Settings) -> int:
-    """Only the browser's answer counts, never the marker: 'unavailable' is retried, then it is a failure."""
-    deadline = time.monotonic() + settings.account_timeout
-    while True:
-        answer = probe(settings.port, max(1.0, min(settings.probe_timeout, deadline - time.monotonic())))
-        if answer.kind != "unavailable" or time.monotonic() >= deadline:
-            break
-        time.sleep(settings.poll)
+    """Only the browser answer counts; bounded admission retries never wait out a backend cooldown."""
+    answer = await_account(settings, open_tab=True)
     if answer.kind == "account" and answer.domain == settings.domain:
         tell(settings.say("ok_account", domain=answer.domain))
         return 0
@@ -533,27 +423,14 @@ def cmd_check_live(settings: Settings) -> int:
     return 1
 
 
-def open_chatgpt_tab(port: int) -> bool:
-    """Open one https://chatgpt.com/ tab through DevTools (PUT /json/new) and leave it open; whether the browser took it. Never raises."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(urllib.request.Request(f"http://127.0.0.1:{port}/json/new?https://chatgpt.com/", method="PUT"), timeout=10) as answer:
-            return isinstance(json.loads(answer.read() or b"{}"), dict)
-    except (OSError, ValueError):  # URLError is an OSError, JSONDecodeError a ValueError
-        return False
-
-
 def cmd_check_refuse_other(settings: Settings) -> int:
     """Exit 1 only for a signed-in account of another email domain; every other answer, a silent browser included, passes.
 
-    A restarted browser shows no chatgpt.com tab (a profile whose tabs were closed restores to chrome://newtab/ only) and nothing
-    opens one for home, so an answerable browser without such a tab gets one for the question and keeps it (profile-sync and revive
-    do the same): otherwise the check would be blind exactly after a restart. Opening one costs one probe, not a second wait."""
-    answer = probe(settings.port, settings.probe_timeout)
-    if answer.kind == "unavailable" and answer.reason == "why_tab":
-        open_chatgpt_tab(settings.port)
-    if answer.kind == "unavailable":
-        answer = await_account(settings)
+    A restarted browser may have no chatgpt.com tab. The paired probe may open one, but its navigation reservation can
+    outlast this check's unchanged budget. The resulting unknown pass is intentional; a later admitted identity check still
+    refuses a visible wrong domain. Admission retries share one original deadline;
+    a backend hold returns immediately. An unknown result still passes this legacy guard without claiming sign-in."""
+    answer = await_account(settings, open_tab=True)
     if answer.kind == "account" and answer.domain and answer.domain != settings.domain:
         tell(describe_account(settings, answer))
         return 1
@@ -783,15 +660,28 @@ def wait_stack(settings: Settings, since: str, start_failures: list[str]) -> boo
         time.sleep(settings.poll)
 
 
-def await_account(settings: Settings) -> Probe:
-    """Ask the browser which account is signed in, retrying an 'unavailable' answer for account_timeout. Shared with profile-sync."""
-    account_deadline = time.monotonic() + settings.account_timeout
+def await_account(settings: Settings, *, open_tab: bool = False, deadline: float | None = None,
+                  stop_on_no_tab: bool = False) -> Probe:
+    """Share one deadline with profile-sync; preserve the last wait when another probe cannot fit."""
+    if deadline is None:
+        deadline = time.monotonic() + settings.account_timeout
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return Probe("unavailable", reason="why_budget", raw_reason="account-budget-exhausted")
+    minimum = min(1.0, settings.probe_timeout, settings.account_timeout)
     while True:
-        # one question never outlasts what is left of the account wait (at least a second, so there is always one try)
-        answer = probe(settings.port, max(1.0, min(settings.probe_timeout, account_deadline - time.monotonic())))
-        if answer.kind != "unavailable" or time.monotonic() >= account_deadline:
+        answer = probe(settings.port, min(settings.probe_timeout, remaining),
+                       account=settings.account, open_tab=open_tab)
+        if (answer.kind != "unavailable" or answer.raw_reason == "backend-cooldown"
+                or (stop_on_no_tab and answer.raw_reason == "no-chatgpt-tab")):
             return answer
-        time.sleep(settings.poll)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return answer
+        time.sleep(min(settings.poll, remaining))
+        remaining = deadline - time.monotonic()
+        if remaining < minimum:
+            return answer
 
 
 def verify(settings: Settings, since: str, start_failures: list[str]) -> int:
@@ -882,7 +772,11 @@ def main(argv: list[str]) -> int:
         print(TEXT["en"]["usage"], file=sys.stderr)
         return 2
     try:
-        settings = load_settings(dict(os.environ))
+        scoped = dict(os.environ)
+        if (argv == ["check", "--refuse-other"] and "CHATGPT_RELOGIN_ACCOUNT" not in scoped
+                and scoped.get("CHATGPT_RELOGIN_DEVTOOLS_PORT") and scoped.get("CHATGPT_RELOGIN_DOMAIN")):
+            scoped["CHATGPT_RELOGIN_ACCOUNT"] = "home"
+        settings = load_settings(scoped)
     except ConfigError as error:
         print(f"relogin: {error}", file=sys.stderr)
         return 2

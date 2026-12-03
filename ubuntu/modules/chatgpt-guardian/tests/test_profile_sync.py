@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from paired_probe_fixture import install_paired_runtime
 from test_relogin import (
     CHATGPT_TAB,
     FAKE_SYSTEMCTL,
@@ -94,6 +95,7 @@ class Sandbox:
         self.root = tmp_path
         self.home = tmp_path / "home"
         self.home.mkdir()
+        install_paired_runtime(self.home)
         self.state = tmp_path / "state"
         (self.state / "active").mkdir(parents=True)
         self.events = tmp_path / "events.log"
@@ -592,13 +594,15 @@ def test_the_start_limits_are_reset_again_before_a_rollback_starts_the_units(gli
     assert any(" reset-failed " in line for line in events[last_stop:last_start])
 
 
-def test_a_browser_that_restarts_without_a_chatgpt_tab_gets_a_temporary_one(box):
+def test_explicit_short_verification_budget_rolls_back_while_new_tab_is_still_settling(box):
     box.browser.close()
     box.browser = TabbedDevTools([NEWTAB], session("gmail.com"))
+    before = target_rows(box)
     done = box.call("pull", "home", CHATGPT_PROFILE_SYNC_PORT=str(box.browser.port))
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert box.browser.requests == [("PUT", "/json/new?https://chatgpt.com/")]  # and the tab stays: the guardian's start check needs it
-    assert any(tab["url"] == "https://chatgpt.com/" for tab in box.browser.tabs)
+    assert done.returncode == 4, done.stdout + done.stderr
+    assert target_rows(box) == before
+    assert box.browser.identity_reads == []
+    assert any(call == {"account": "home", "open_tab": True} for call in box.browser.probes)
 
 
 FAKE_SYSTEMCTL_STOPFAIL = FAKE_SYSTEMCTL.replace(

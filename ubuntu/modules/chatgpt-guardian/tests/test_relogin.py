@@ -1,26 +1,24 @@
 """chatgpt-guardian `relogin` helper: the `check` rule and the `run` mechanics, against fakes.
 
 No real systemd, Chrome or ChatGPT: systemctl, journalctl and Chrome are shell fakes on environment-variable paths,
-the DevTools port is a tiny in-process HTTP + WebSocket server, HOME is a temp dir. Every fake appends to one events
+the paired probe is a tiny in-process HTTP endpoint, HOME is a temp dir. Every fake appends to one events
 log, so the order of the stop / open / wait / start steps is asserted on that log.
 """
 
-import base64
 import fcntl
-import hashlib
 import json
 import os
 import re
 import signal
 import socketserver
 import stat
-import struct
 import subprocess
 import threading
 import time
 from pathlib import Path
 
 import pytest
+from paired_probe_fixture import fixture_reply, install_paired_runtime
 
 MODULE = Path(__file__).resolve().parents[1]
 RELOGIN = MODULE / "relogin"
@@ -83,14 +81,18 @@ def make_executable(path: Path, text: str) -> Path:
     return path
 
 
-# -- a DevTools port that answers like Chrome's: /json/list and Runtime.evaluate over a WebSocket ---------------------
+# -- the public paired-probe boundary; real browser origin/transport tests live in PM -------------------------------
 
 
 class DevTools:
-    """Serves one list of tabs and answers every Runtime.evaluate with `answer` (what the page's fetch returned)."""
+    """A paired-probe endpoint; it models verdicts, not PM's browser transport."""
+
+    can_open_tab = False
 
     def __init__(self, tabs, answer, hang=False):
-        self.tabs, self.answer, self.hang, self.raw, self.expressions = tabs, answer, hang, None, []
+        self.tabs, self.answer, self.hang, self.raw = tabs, answer, hang, None
+        self.probes, self.identity_reads = [], []
+        self.settling_until, self.clock_offset = 0.0, 0.0
         owner = self
 
         class Handler(socketserver.BaseRequestHandler):
@@ -102,6 +104,12 @@ class DevTools:
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    def now(self):
+        return time.monotonic() + self.clock_offset
+
+    def advance(self, seconds):
+        self.clock_offset += seconds
+
     def close(self):
         self.server.shutdown()
         self.server.server_close()
@@ -109,93 +117,27 @@ class DevTools:
     def handle(self, sock):
         head = b""
         while b"\r\n\r\n" not in head:
-            chunk = sock.recv(4096)
-            if not chunk:
+            part = sock.recv(4096)
+            if not part:
                 return
-            head += chunk
-        request = head.decode("latin-1")
-        path = request.split(" ", 2)[1]
-        if path == "/json/list":
-            body = json.dumps(
-                [{"type": t["type"], "url": t["url"], "webSocketDebuggerUrl": f"ws://127.0.0.1:{self.port}/devtools/page/{i}"} for i, t in enumerate(self.tabs)]
-            ).encode()
-            sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+            head += part
+        path = head.split(b"\r\n", 1)[0].decode().split(" ")[1]
+        if not path.startswith("/fixture/session?"):
+            sock.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
             return
-        key = re.search(r"Sec-WebSocket-Key: (\S+)", request, re.IGNORECASE).group(1)
-        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
-        sock.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
-        message = json.loads(self.read_frame(sock))
-        self.expressions.append(message["params"]["expression"])
-        if self.hang:  # a tab that accepts the connection and never answers
-            time.sleep(30)
+        value = fixture_reply(self, path)
+        if value is None:
+            time.sleep(2)
             return
-        reply = (self.raw if self.raw is not None else json.dumps({"id": message["id"], "result": {"result": {"type": "object", "value": self.answer}}})).encode()
-        header = b"\x81" + (bytes([len(reply)]) if len(reply) < 126 else b"\x7e" + struct.pack(">H", len(reply)))
-        sock.sendall(header + reply)
-
-    @staticmethod
-    def read_frame(sock):
-        def exact(n):
-            data = b""
-            while len(data) < n:
-                chunk = sock.recv(n - len(data))
-                if not chunk:
-                    raise ConnectionError
-                data += chunk
-            return data
-
-        _, second = exact(2)
-        length = second & 0x7F
-        if length == 126:
-            length = struct.unpack(">H", exact(2))[0]
-        elif length == 127:
-            length = struct.unpack(">Q", exact(8))[0]
-        mask = exact(4)
-        return bytes(b ^ mask[i % 4] for i, b in enumerate(exact(length)))
-
-
-class Replay:
-    """A socket whose first recv returns an HTTP head that was already read."""
-
-    def __init__(self, sock, head):
-        self.sock, self.head = sock, head
-
-    def recv(self, size):
-        if self.head:
-            data, self.head = self.head, b""
-            return data
-        return self.sock.recv(size)
-
-    def sendall(self, data):
-        self.sock.sendall(data)
+        body = json.dumps(value).encode()
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                     + str(len(body)).encode() + b"\r\n\r\n" + body)
 
 
 class TabbedDevTools(DevTools):
-    """DevTools that also serves PUT /json/new (a ChatGPT tab appears) and records /json/close/<id>."""
+    """A missing page may open, then its full65s reservation blocks identity reads."""
 
-    def __init__(self, tabs, answer, hang=False):
-        self.requests = []
-        super().__init__(tabs, answer, hang)
-
-    def handle(self, sock):
-        head = b""
-        while b"\r\n\r\n" not in head:
-            chunk = sock.recv(4096)
-            if not chunk:
-                return
-            head += chunk
-        method, path, _ = head.split(b"\r\n", 1)[0].decode().split(" ", 2)
-        if path.startswith("/json/new"):
-            self.requests.append((method, path))
-            self.tabs.append(dict(CHATGPT_TAB))
-            body = json.dumps({"id": "tab-new", "type": "page", "url": "https://chatgpt.com/"}).encode()
-        elif path.startswith("/json/close/"):
-            self.requests.append((method, path))
-            body = b"Target is closing"
-        else:
-            super().handle(Replay(sock, head))
-            return
-        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+    can_open_tab = True
 
 
 CHATGPT_TAB = {"type": "page", "url": "https://chatgpt.com/"}
@@ -228,6 +170,7 @@ class Sandbox:
         self.root = tmp_path
         self.home = tmp_path / "home"
         self.home.mkdir()
+        install_paired_runtime(self.home)
         self.state = tmp_path / "state"
         (self.state / "active").mkdir(parents=True)
         self.events = tmp_path / "events.log"
@@ -314,12 +257,10 @@ def test_check_is_done_when_the_open_chatgpt_tab_is_signed_in_with_the_glide_dom
     assert not box.marker.exists(), "check is read-only"
 
 
-def test_check_never_asks_the_page_for_more_than_the_domain(box, devtools):
+def test_check_delegates_account_probe_to_paired_runtime(box, devtools):
     server = devtools([CHATGPT_TAB], session("glide.vc"))
     box.call("check", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port))
-    (expression,) = server.expressions
-    assert "/api/auth/session" in expression
-    assert "token" not in expression.lower()
+    assert server.probes == [{"account": "glide.vc", "open_tab": False}]
 
 
 def test_check_names_the_wrong_account_by_its_domain_only(box, devtools):
@@ -386,21 +327,19 @@ def test_check_with_no_chatgpt_tab_falls_back_to_the_marker(box, devtools):
     assert "no chatgpt.com tab" in done.stdout
 
 
-@pytest.mark.parametrize(
-    "url", ["https://chatgpt.com.attacker.example/", "http://chatgpt.com/", "https://evilchatgpt.com/", "https://attacker.example/https://chatgpt.com/"]
-)
-def test_check_only_trusts_tabs_on_the_real_chatgpt_origin(box, devtools, url):
-    server = devtools([{"type": "page", "url": url}], session("glide.vc"))
+def test_check_preserves_the_paired_runtime_no_tab_verdict(box, devtools):
+    server = devtools([CHATGPT_TAB], session("glide.vc"))
+    server.raw = json.dumps({"kind": "unavailable", "domain": "", "reason": "no-chatgpt-tab"})
     done = box.call("check", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port))
     assert done.returncode == 1
     assert "no chatgpt.com tab" in done.stdout
-    assert server.expressions == [], "nothing may run on a look-alike origin"
+    assert server.probes == [{"account": "glide.vc", "open_tab": False}]
 
 
 @pytest.mark.parametrize("answer", [[1, 2], "text", 5, None])
 def test_check_survives_a_reply_that_is_not_an_object(box, devtools, answer):
     server = devtools([CHATGPT_TAB], None)
-    server.raw = json.dumps(answer)  # the whole DevTools message, not the page's value
+    server.raw = json.dumps(answer)  # malformed paired-runtime output, not a sign-in verdict
     done = box.call("check", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port))
     assert done.returncode == 1
     assert "Traceback" not in done.stderr
@@ -761,7 +700,7 @@ def test_live_fails_when_signed_out(box, devtools):
 
 # -- check --refuse-other (the home guardian unit's ExecStartPre: only another account blocks the start) ------------------
 
-REFUSE = {"CHATGPT_RELOGIN_DOMAIN": "gmail.com", **LIVE_FAST}
+REFUSE = {"CHATGPT_RELOGIN_DOMAIN": "gmail.com", "CHATGPT_RELOGIN_ACCOUNT": "home", **LIVE_FAST}
 
 
 def test_refuse_other_passes_the_required_domain(box, devtools):
@@ -788,29 +727,36 @@ def test_refuse_other_never_blocks_for_want_of_a_tab_or_a_browser(box, devtools)
     assert box.call("check", "--refuse-other", **NO_BROWSER, **REFUSE).returncode == 0
 
 
-def test_refuse_other_opens_a_chatgpt_tab_in_a_browser_that_has_none_and_refuses_the_account_it_shows(box, devtools):
-    """A restarted home browser holds chrome://newtab/ only and nothing opens a chatgpt.com tab for home (revive does it for glide):
-    without opening one the check would be blind exactly after a restart. The tab stays: the guardian itself needs it."""
+def test_refuse_other_waits_honestly_then_refuses_identity_after_the_navigation_lease(box, devtools):
     server = devtools([NEWTAB], session("app.glide.vc"), kind=TabbedDevTools)
+    first = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
+    assert first.returncode == 0 and "not known to be another one" in first.stdout
+    assert server.identity_reads == []
+    assert all(call == {"account": "home", "open_tab": True} for call in server.probes)
+    server.advance(65.0)  # Advance the fixture clock; the first invocation never bypassed the lease.
     done = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert "app.glide.vc" in done.stdout and "@" not in done.stdout + done.stderr
-    assert server.requests == [("PUT", "/json/new?https://chatgpt.com/")]
-    assert any(tab["url"] == "https://chatgpt.com/" for tab in server.tabs)
+    assert done.returncode == 1 and "app.glide.vc" in done.stdout
+    assert len(server.identity_reads) == 1 and "@" not in done.stdout + done.stderr
 
 
-def test_refuse_other_lets_the_required_domain_start_from_a_tab_it_opened(box, devtools):
+def test_refuse_other_confirms_required_domain_only_after_the_navigation_lease(box, devtools):
     server = devtools([NEWTAB], session("gmail.com"), kind=TabbedDevTools)
+    first = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
+    assert first.returncode == 0 and "not known to be another one" in first.stdout
+    assert server.identity_reads == []
+    server.advance(65.0)
     done = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert server.requests == [("PUT", "/json/new?https://chatgpt.com/")]
+    assert done.returncode == 0 and "required email domain gmail.com" in done.stdout
+    assert len(server.identity_reads) == 1
+    assert all(call == {"account": "home", "open_tab": True} for call in server.probes)
 
 
 def test_refuse_other_opens_no_tab_when_a_chatgpt_tab_is_already_there(box, devtools):
     server = devtools([CHATGPT_TAB], session("gmail.com"), kind=TabbedDevTools)
     done = box.call("check", "--refuse-other", CHATGPT_RELOGIN_DEVTOOLS_PORT=str(server.port), **REFUSE)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert server.requests == [] and len(server.tabs) == 1
+    assert server.probes == [{"account": "home", "open_tab": True}]
+    assert len(server.identity_reads) == 1
 
 
 def test_refuse_other_keeps_asking_until_a_restored_tab_shows_a_wrong_account(box, devtools):

@@ -35,11 +35,13 @@ prefix kind (v10 / v11 / plain).
      the source is read through the same API into memory, never a raw file copy of a database;
   4. replaces the target rows in ONE transaction (all or nothing), then integrity-checks the database;
   5. starts the BROWSER ALONE (after `systemctl reset-failed` on the three units: the browser units allow two starts per
-     five minutes and the verification and a rollback each need one) and asks it through DevTools which account is signed in (relogin's await_account: the
+     five minutes and the verification and a rollback each need one) and asks through the paired PM admission boundary which account is signed in (relogin's await_account: the
      semantics of `relogin check --live`, the browser's answer only); the observer and the guardian are started only
      after that is confirmed, because a guardian that meets rejected cookies (a 401) latches a human-challenge stop that
      restoring the cookies does not clear. A browser that restarted without a chatgpt.com tab gets a temporary one
-     (DevTools /json/new) for the question and leaves it open (the glide guardian's start check needs one too). Rules:
+     through PM for the question and leaves it open. The default fresh/no-tab path has one 65-second navigation-settling
+     allowance plus its original 30-second account budget, measured by one absolute deadline. An explicit
+     CHATGPT_RELOGIN_ACCOUNT_TIMEOUT remains a hard deadline; backend cooldowns return immediately. Rules:
        glide: the email domain must be the glide account's (module option glide_email_domain, e.g. app.glide.vc; the
               guardian unit starts only for it, so --expect-domain may only repeat it; the relogin marker is written on
               success like after `relogin run`);
@@ -95,7 +97,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,7 +108,6 @@ DOMAINS = ("chatgpt.com", "openai.com")
 HOST_FILTER = "(" + " OR ".join(f"host_key = '{d}' OR host_key LIKE '%.{d}'" for d in DOMAINS) + ")"
 COOKIE_DBS = ("Default/Network/Cookies", "Default/Cookies")  # newer layout first
 KEEP_BACKUPS = 3
-CHATGPT_URL = "https://chatgpt.com/"
 DB_BUDGET = 60.0  # seconds one database copy may wait for a lock
 GUARDIAN_PROFILES = "chatgpt-guardian/profiles"
 
@@ -452,6 +452,7 @@ def workspace_settings(ctx: Context, workspace: Workspace):
     scoped = {
         **ctx.env,
         "CHATGPT_RELOGIN_PROFILE": profile,
+        "CHATGPT_RELOGIN_ACCOUNT": workspace.profile,
         "CHATGPT_RELOGIN_GUARDIAN_UNIT": workspace.unit,
         "CHATGPT_RELOGIN_OBSERVER_UNIT": f"{workspace.unit}-observer",
         "CHATGPT_RELOGIN_BROWSER_UNIT": f"{workspace.unit}-browser",
@@ -500,28 +501,18 @@ def pid_text(pids: list[int]) -> str:
 # -- pull --------------------------------------------------------------------------------------------------------------
 
 
-def devtools_request(port: int, path: str, method: str = "GET") -> dict | None:
-    """One loopback DevTools HTTP request; the parsed JSON object it answers with, else None. Never raises."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method), timeout=10) as answer:
-            body = json.loads(answer.read() or b"{}")
-    except (OSError, ValueError):  # URLError is an OSError, JSONDecodeError a ValueError
-        return None
-    return body if isinstance(body, dict) else None
-
-
 def ask_account(settings):
-    """relogin's await_account; when the restarted browser shows no ChatGPT tab (a profile whose tabs were closed restores to
-    chrome://newtab/ only), open one for the question and leave it open: the glide guardian's start check
-    (`relogin check --live`) and the guardian itself need a ChatGPT tab as well."""
-    answer = relogin.await_account(settings)
-    if answer.kind != "unavailable" or answer.reason != "why_tab":
+    """A fresh default profile gets one 65s navigation allowance; explicit account budgets stay hard."""
+    deadline = time.monotonic() + settings.account_timeout
+    answer = relogin.await_account(settings, open_tab=False, deadline=deadline, stop_on_no_tab=True)
+    if answer.kind != "unavailable" or answer.raw_reason == "backend-cooldown":
         return answer
-    opened = devtools_request(settings.port, f"/json/new?{CHATGPT_URL}", "PUT")
-    if opened is None or not isinstance(opened.get("id"), str):
+    if (answer.raw_reason == "no-chatgpt-tab" and settings.account_timeout == 30.0
+            and "CHATGPT_RELOGIN_ACCOUNT_TIMEOUT" not in os.environ):
+        deadline += 65.0  # One allowance for the unchanged public probe navigation reservation.
+    if time.monotonic() >= deadline:
         return answer
-    return relogin.await_account(settings)
+    return relogin.await_account(settings, open_tab=True, deadline=deadline)
 
 
 def judge(settings, expected: str | None, lang: str):
@@ -737,7 +728,7 @@ def cmd_status(ctx: Context) -> int:
     tell(say(lang, "status_header"))
     for workspace in WORKSPACES.values():
         settings = workspace_settings(ctx, workspace)
-        answer = relogin.probe(settings.port, settings.probe_timeout)
+        answer = relogin.probe(settings.port, settings.probe_timeout, account=settings.account)
         if answer.kind == "account" and answer.domain:
             tell(say(lang, "status_account", workspace=workspace.name, domain=answer.domain))
         elif answer.kind == "account":
