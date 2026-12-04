@@ -538,6 +538,28 @@ class BootSelfcheck(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("shutdown save landed (1800s before poweroff)", r.stdout)
 
+    def test_unchanged_saves_in_history_count_when_resurrect_dropped_the_duplicate_file(self):
+        # resurrect removes a snapshot identical to the last one: the file is old, the saves were fine
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=unchanged reason=continuum detail=tmux_resurrect_20260101T000000.txt\n" % (self.prev_end - 120))
+            f.write("epoch=%d result=unchanged reason=continuum detail=tmux_resurrect_20260101T000000.txt\n" % (self.now - 30))
+        r = self.run_check()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("shutdown save landed (120s before poweroff)", r.stdout)
+
+    def test_history_of_this_boot_alone_does_not_hide_a_stale_snapshot(self):
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=unchanged reason=continuum detail=x.txt\n" % (self.now - 30))
+        self.assertEqual(self.run_check().returncode, 1)
+
+    def test_history_naming_a_snapshot_of_another_directory_does_not_count(self):
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=unchanged reason=continuum detail=tmux_resurrect_elsewhere.txt\n" % (self.prev_end - 60))
+        self.assertEqual(self.run_check().returncode, 1)
+
     def test_stale_omp_map_fails_even_with_a_fresh_snapshot(self):
         self.snapshot("20260101T000000", self.prev_end - 10)
         self.touch_map(self.prev_end - 4 * 3600)

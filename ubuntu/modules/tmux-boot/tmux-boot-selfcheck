@@ -84,6 +84,14 @@ for f in "$dir"/tmux_resurrect_*.txt; do
   [ "$m" -lt "$boot_start" ] && [ "$m" -gt "$snap" ] && snap=$m
 done
 
+# tmux-resurrect deletes a snapshot identical to the last one, so an idle server's newest FILE stays old while the
+# saves keep succeeding. tmux-save-now records every such save (ok or unchanged) in save-history, naming the retained
+# snapshot: the newest entry from before this boot whose snapshot lives in THIS directory counts as a save of the
+# previous boot too (the history is shared, a directory switch must not inherit the old directory's saves).
+while read -r h_epoch h_name; do
+  [ "$h_epoch" -lt "$boot_start" ] && [ "$h_epoch" -gt "$snap" ] && [ -e "$dir/$h_name" ] && snap=$h_epoch
+done < <(sed -n 's/^epoch=\([0-9]*\) result=\(ok\|unchanged\) .*detail=\(tmux_resurrect_[^ /]*\)$/\1 \3/p' "$state_dir/save-history" 2>/dev/null)
+
 if [ "$snap" -eq 0 ]; then
   log "no snapshot from before this boot in $dir, nothing to compare"
   exit 0
