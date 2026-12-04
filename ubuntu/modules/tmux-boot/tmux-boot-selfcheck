@@ -84,6 +84,17 @@ for f in "$dir"/tmux_resurrect_*.txt; do
   [ "$m" -lt "$boot_start" ] && [ "$m" -gt "$snap" ] && snap=$m
 done
 
+# tmux-resurrect deletes a snapshot identical to the last one, so an idle tmux leaves no new file for hours although
+# every save ran: tmux-save-now records those runs (result ok/unchanged) in save-history, and the newest of them from
+# before this boot counts as a save too.
+if [ -r "$state_dir/save-history" ] && [ "$snap" -ne 0 ]; then
+  while read -r hl; do
+    [[ $hl =~ ^epoch=([0-9]+)\ result=(ok|unchanged)\  ]] || continue
+    he=${BASH_REMATCH[1]}
+    [ "$he" -lt "$boot_start" ] && [ "$he" -gt "$snap" ] && snap=$he
+  done < "$state_dir/save-history"
+fi
+
 if [ "$snap" -eq 0 ]; then
   log "no snapshot from before this boot in $dir, nothing to compare"
   exit 0
