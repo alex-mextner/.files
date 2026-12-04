@@ -523,6 +523,24 @@ class BootSelfcheck(unittest.TestCase):
         self.assertIn("--key tmux-boot-selfcheck", calls[0])
         self.assertIn("older than the end of the previous boot", calls[0])
 
+    def test_unchanged_saves_count_when_resurrect_wrote_no_new_file(self):
+        # resurrect drops a snapshot identical to the last one: an idle tmux has an old file but fresh saves
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        os.makedirs(self.e.state, exist_ok=True)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=unchanged reason=shutdown detail=x\n" % (self.prev_end - 30))
+        r = self.run_check(TMUX_BOOT_STATE_DIR=self.e.state)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.alerts(), [])
+
+    def test_failed_saves_in_history_do_not_count(self):
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        os.makedirs(self.e.state, exist_ok=True)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=failed reason=shutdown detail=x\n" % (self.prev_end - 30))
+        r = self.run_check(TMUX_BOOT_STATE_DIR=self.e.state)
+        self.assertEqual(r.returncode, 1)
+
     def test_snapshots_of_this_boot_do_not_count(self):
         # autosave of the restored server wrote a fresh file after boot; the shutdown snapshot is the old one
         self.snapshot("old", self.prev_end - 5 * 3600)
