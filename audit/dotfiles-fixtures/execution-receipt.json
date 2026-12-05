@@ -1,0 +1,1786 @@
+{
+  "at": "2026-12-05T01:21:52.366418+00:00",
+  "mode": "execute",
+  "plan_sha256": "aa3b777e549b1aa67f24fbafd28412157663e5b2b38fef3a4d173d47a7ce8c89",
+  "remote_script_sha256": "fe500344e66b48ad57824bbac570859d3535ca32279691758a3f87a8defa2ae7",
+  "local_script_sha256": "7ed77bb90ba1d4cc90baf99b264aab61a80b86230d5db2b3e7a394577a5a5e84",
+  "archive_before_stream": [
+    {
+      "at": "2026-12-05T01:21:42.929579+00:00",
+      "repository": "alex-mextner/archive-dotfiles-worktrees",
+      "private": true,
+      "owner_id": 111590326,
+      "actions_enabled": false,
+      "required_refs": {
+        "refs/heads/archive/odroid-worktrees-20261205": "b8bbd070ea446a40715b401778c739f0c0128e23",
+        "refs/wip/odroid-backup-20261205/index/ad524eaabe1a": "a797ec7ff6cb9ec315979200e637626d2509520a",
+        "refs/wip/odroid-backup-20261205/state/0136b586026000baf6f43bfb5359f360a3cea629": "0136b586026000baf6f43bfb5359f360a3cea629",
+        "refs/wip/odroid-backup-20261205/state/0ad37fb689e6b634b5022968e13dd7c1aad43eec": "0ad37fb689e6b634b5022968e13dd7c1aad43eec",
+        "refs/wip/odroid-backup-20261205/state/1932dd31ab6285cfb908960e838b3c8354bc5b25": "1932dd31ab6285cfb908960e838b3c8354bc5b25",
+        "refs/wip/odroid-backup-20261205/state/9695ed8932e244cf33e1440633a2fd7b86ba43f4": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+        "refs/wip/odroid-backup-20261205/state/a08aebad65811ad3891c5d75190ecdac597971d3": "a08aebad65811ad3891c5d75190ecdac597971d3",
+        "refs/wip/odroid-backup-20261205/state/c983059b19586fef77b32c2724accf86483cf46f": "c983059b19586fef77b32c2724accf86483cf46f",
+        "refs/wip/odroid-backup-20261205/state/ccec546a3929e1747ef5c7ea2609d4afbd114de0": "ccec546a3929e1747ef5c7ea2609d4afbd114de0",
+        "refs/wip/odroid-backup-20261205/head/ad524eaabe1a": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+        "refs/wip/odroid-backup-20261205/index/7c48e9177f4b": "e0ba4e81c1cc11acea038d9a29f820ec247d20ca",
+        "refs/wip/odroid-backup-20261205/state/216611b696a6a3ac33188f56278810dce86df674": "216611b696a6a3ac33188f56278810dce86df674",
+        "refs/wip/odroid-backup-20261205/state/2c86e3e3650bea16b9f472a72945515d33ca37f5": "2c86e3e3650bea16b9f472a72945515d33ca37f5",
+        "refs/wip/odroid-backup-20261205/state/6f459d65bd9b759f9a24b6bcce97b84e076ab354": "6f459d65bd9b759f9a24b6bcce97b84e076ab354",
+        "refs/wip/odroid-backup-20261205/state/7e231726e5f31da15b684caf0b9147e78781c02a": "7e231726e5f31da15b684caf0b9147e78781c02a",
+        "refs/wip/odroid-backup-20261205/state/e959d47f4fd8c2d824c8dca97ef0caadf005f360": "e959d47f4fd8c2d824c8dca97ef0caadf005f360",
+        "refs/wip/odroid-backup-20261205/head/7c48e9177f4b": "ccec546a3929e1747ef5c7ea2609d4afbd114de0"
+      },
+      "required_refs_exact": true
+    }
+  ],
+  "archive_immediately_before_ack": [
+    {
+      "at": "2026-12-05T01:21:49.742458+00:00",
+      "repository": "alex-mextner/archive-dotfiles-worktrees",
+      "private": true,
+      "owner_id": 111590326,
+      "actions_enabled": false,
+      "required_refs": {
+        "refs/heads/archive/odroid-worktrees-20261205": "b8bbd070ea446a40715b401778c739f0c0128e23",
+        "refs/wip/odroid-backup-20261205/index/ad524eaabe1a": "a797ec7ff6cb9ec315979200e637626d2509520a",
+        "refs/wip/odroid-backup-20261205/state/0136b586026000baf6f43bfb5359f360a3cea629": "0136b586026000baf6f43bfb5359f360a3cea629",
+        "refs/wip/odroid-backup-20261205/state/0ad37fb689e6b634b5022968e13dd7c1aad43eec": "0ad37fb689e6b634b5022968e13dd7c1aad43eec",
+        "refs/wip/odroid-backup-20261205/state/1932dd31ab6285cfb908960e838b3c8354bc5b25": "1932dd31ab6285cfb908960e838b3c8354bc5b25",
+        "refs/wip/odroid-backup-20261205/state/9695ed8932e244cf33e1440633a2fd7b86ba43f4": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+        "refs/wip/odroid-backup-20261205/state/a08aebad65811ad3891c5d75190ecdac597971d3": "a08aebad65811ad3891c5d75190ecdac597971d3",
+        "refs/wip/odroid-backup-20261205/state/c983059b19586fef77b32c2724accf86483cf46f": "c983059b19586fef77b32c2724accf86483cf46f",
+        "refs/wip/odroid-backup-20261205/state/ccec546a3929e1747ef5c7ea2609d4afbd114de0": "ccec546a3929e1747ef5c7ea2609d4afbd114de0",
+        "refs/wip/odroid-backup-20261205/head/ad524eaabe1a": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+        "refs/wip/odroid-backup-20261205/index/7c48e9177f4b": "e0ba4e81c1cc11acea038d9a29f820ec247d20ca",
+        "refs/wip/odroid-backup-20261205/state/216611b696a6a3ac33188f56278810dce86df674": "216611b696a6a3ac33188f56278810dce86df674",
+        "refs/wip/odroid-backup-20261205/state/2c86e3e3650bea16b9f472a72945515d33ca37f5": "2c86e3e3650bea16b9f472a72945515d33ca37f5",
+        "refs/wip/odroid-backup-20261205/state/6f459d65bd9b759f9a24b6bcce97b84e076ab354": "6f459d65bd9b759f9a24b6bcce97b84e076ab354",
+        "refs/wip/odroid-backup-20261205/state/7e231726e5f31da15b684caf0b9147e78781c02a": "7e231726e5f31da15b684caf0b9147e78781c02a",
+        "refs/wip/odroid-backup-20261205/state/e959d47f4fd8c2d824c8dca97ef0caadf005f360": "e959d47f4fd8c2d824c8dca97ef0caadf005f360",
+        "refs/wip/odroid-backup-20261205/head/7c48e9177f4b": "ccec546a3929e1747ef5c7ea2609d4afbd114de0"
+      },
+      "required_refs_exact": true
+    }
+  ],
+  "verified_files": [
+    {
+      "key": "0/0",
+      "bytes": 75,
+      "sha256": "c57daac15a3a762549facd6230f3f93ace84cfe4ec4aa59dc395a85894801f19"
+    },
+    {
+      "key": "0/1",
+      "bytes": 2249,
+      "sha256": "804ba37c0f4d25fba7a7e65e40b8e6190f3ef5f7caae1df5f07fcbcce3ff56d2"
+    },
+    {
+      "key": "0/2",
+      "bytes": 509,
+      "sha256": "8dcd64ea557de5a764fd1eb4dd0febf7dff178579186f8ce5192d567f59951c8"
+    },
+    {
+      "key": "0/3",
+      "bytes": 1084,
+      "sha256": "0c0327228e87230b8f1abc164349efe3c25aecb2681000672bf36cf616a0bbbc"
+    },
+    {
+      "key": "0/4",
+      "bytes": 4527,
+      "sha256": "5059b4fc35e8c46f1b117cba704ee5d19fa16c833f19eebf64c2802e50f196ef"
+    },
+    {
+      "key": "0/5",
+      "bytes": 26,
+      "sha256": "396fb7cb14b44d65bc42228eeeb009941b5a88dafd2f6191a43320e5339d60f6"
+    },
+    {
+      "key": "0/6",
+      "bytes": 510,
+      "sha256": "73f85e92493c438d40b80a84049642e87dcb8e2b8d93346f42b8f84ccd22d415"
+    },
+    {
+      "key": "0/7",
+      "bytes": 604,
+      "sha256": "1aa15fcc5a7c8a929aca9162360d44e3ca79e9ac69d87de1309e688a03167d60"
+    },
+    {
+      "key": "0/8",
+      "bytes": 1333,
+      "sha256": "d3ffbdea2ba46e6cd6804c9818d39a89aae79017c4ebf0d1ad7d7343f88b7627"
+    },
+    {
+      "key": "0/9",
+      "bytes": 7075,
+      "sha256": "6754fbd307ff47f075343d64e125df5d7779a2c40e01ffecb862f540e330d54d"
+    },
+    {
+      "key": "0/10",
+      "bytes": 5966,
+      "sha256": "066193309ba64c8d3e47853e00923fb8a3105a2eec133a94278b3391748307b5"
+    },
+    {
+      "key": "0/11",
+      "bytes": 487,
+      "sha256": "359215dfc2c3e35d018d59a117741d4710c0482362d3e0fcdd9e4cc4a2a53ab0"
+    },
+    {
+      "key": "0/12",
+      "bytes": 1473,
+      "sha256": "cb76b409aa3e7928db6f7c598f2ec3a81a2ff259af614ba5431cde9c511ade4d"
+    },
+    {
+      "key": "0/13",
+      "bytes": 4870,
+      "sha256": "84a82ec6db876eedb485883816c857bf0237045a20be682a19f5eb1d575a3ca9"
+    },
+    {
+      "key": "0/14",
+      "bytes": 821,
+      "sha256": "15b8459aa378f6678398fd7055f16c925459661813d0252ceb2131bc393d1ff1"
+    },
+    {
+      "key": "0/15",
+      "bytes": 597,
+      "sha256": "cb244b00527c944f7d277bb2cff9b91e31c1e682581f91abe2a09488685bb1f7"
+    },
+    {
+      "key": "0/16",
+      "bytes": 66,
+      "sha256": "43f93511aa81afb05768fa656c00dc51d7f8c88127794636c931b31ed4f4c19d"
+    },
+    {
+      "key": "0/17",
+      "bytes": 1976,
+      "sha256": "873721e64aedaa7bc863a4efb0ce1aade3217059a7d29ac2252427e3e27c4abe"
+    },
+    {
+      "key": "0/18",
+      "bytes": 1819,
+      "sha256": "7bfcf5838ec78984524d25206832fd44ab161d8016e0761f7ed2e5c005c10d87"
+    },
+    {
+      "key": "0/19",
+      "bytes": 1245,
+      "sha256": "7914a1841531a89510c4a97673ba643dfdd8c1e0cad5d05c1c42d45486e3fb52"
+    },
+    {
+      "key": "0/20",
+      "bytes": 5187,
+      "sha256": "fc24317cd06202d057731208c9c80524e442b95dc4912b0e0f7e80a208a108d9"
+    },
+    {
+      "key": "0/21",
+      "bytes": 7247,
+      "sha256": "7437f74a07da26a6df589cf309290e188ceececa6d67c3e03c251bc55b432add"
+    },
+    {
+      "key": "0/22",
+      "bytes": 9162,
+      "sha256": "04c2e2b0b7d7e7fabe8a06aa69d8e4888c387db5fabd973c182f8d5bdb9a8b43"
+    },
+    {
+      "key": "0/23",
+      "bytes": 61,
+      "sha256": "3a699ee03f47900af3ebcfb9eb35f035be65f08aab93b740dbc9d658e18d5a1f"
+    },
+    {
+      "key": "0/24",
+      "bytes": 218,
+      "sha256": "ada370f0f5be40abe0e105fdb81c21e12513fd476bd24c46d8c4df23335975ba"
+    },
+    {
+      "key": "0/25",
+      "bytes": 398,
+      "sha256": "fb88d9fd7f70a70c6e20e6dedc2153524902d395feba0cf3963480b59806e348"
+    },
+    {
+      "key": "0/27",
+      "bytes": 29,
+      "sha256": "e8e0d3d1c816adc57f78ced97449c8ce393f660f19121b64cfac0b4691ce2b56"
+    },
+    {
+      "key": "0/28",
+      "bytes": 158,
+      "sha256": "94d64c0e67169748d9291262950045622253e0e3ca056c8770e06ccf8460ef62"
+    },
+    {
+      "key": "0/30",
+      "bytes": 457,
+      "sha256": "9d24b2eb59ca288d9b43a5eba0642bd3b01a9de2c8a1c89661c43623b94206a3"
+    },
+    {
+      "key": "0/31",
+      "bytes": 116,
+      "sha256": "28c78dbe9898ef35aad89861ffeddde9860a87f14c3220bcc81834f3f17d4fd9"
+    },
+    {
+      "key": "0/32",
+      "bytes": 425,
+      "sha256": "c10dfb718f0bf7f2a26d5852eaac0d0a68dfb0c7d0a2ea92a10794607ea37108"
+    },
+    {
+      "key": "0/33",
+      "bytes": 1179,
+      "sha256": "1f64160157a7e10707cfd3d075134fb46107513312920d05f338512b454130bf"
+    },
+    {
+      "key": "0/34",
+      "bytes": 132,
+      "sha256": "bc8b00f0e00a003b63aee04b849d36aa5180e06b0b42b684e7b96f716dab2900"
+    },
+    {
+      "key": "0/35",
+      "bytes": 76,
+      "sha256": "346d5deff7700d756aaf153563acf4a9311923dddbb3369f0712a3ddfb751c9a"
+    },
+    {
+      "key": "0/36",
+      "bytes": 61,
+      "sha256": "0f0812260dfaae5ef4b0b760b635700686daa865774a62ed5cc64dfe45ec026b"
+    },
+    {
+      "key": "0/37",
+      "bytes": 401,
+      "sha256": "25ca94e7f49a97626afacd52ee462fdde80d67941223fea7d7f70fe643412f5c"
+    },
+    {
+      "key": "0/39",
+      "bytes": 104,
+      "sha256": "55e37f55771246b1c1f80d396acf93dcccd0faae1e02c1f279c022a2b72452c3"
+    },
+    {
+      "key": "0/40",
+      "bytes": 183,
+      "sha256": "3f9a10609d8e352aa8a0b27a9ae4c5474e721b6012570f527b421cfbd32aa926"
+    },
+    {
+      "key": "0/41",
+      "bytes": 249,
+      "sha256": "0bc67ee7e8da06981b43af3862e7659ec14eec67bf0d3df6a2f1093b98bde616"
+    },
+    {
+      "key": "0/42",
+      "bytes": 335,
+      "sha256": "7b06a9ee819e39dbd9e78f940957136fa694e4db3b468df7e62302b11c3db6d3"
+    },
+    {
+      "key": "0/43",
+      "bytes": 48,
+      "sha256": "1a23b22b98dcd7daa277803340d9dbe2f306a77338469a700c392ee47897db71"
+    },
+    {
+      "key": "0/44",
+      "bytes": 2826,
+      "sha256": "1ff2cb8a07e130733023d1d47d7ec5e22393f9af75b09417c7be9c0e40cf2d79"
+    },
+    {
+      "key": "0/45",
+      "bytes": 308,
+      "sha256": "a4f72e5af4430e9abae050f92553cb323527c4c5710d31cdbb223519880d6138"
+    },
+    {
+      "key": "0/46",
+      "bytes": 137,
+      "sha256": "93814c66d0f6fd03847c8aa7b6ea36bf0a43cf3b3cebd962a4a1b59450de7ae5"
+    },
+    {
+      "key": "0/47",
+      "bytes": 25,
+      "sha256": "33484795e0a5806b47a69a31db7c03adf3e6188691621fe1be25a29ae803a07a"
+    },
+    {
+      "key": "0/48",
+      "bytes": 184,
+      "sha256": "15afd9cbaabf6c0f02221ea8d2e2d42ea6b0ca2170bf255699f641dcd0685b2f"
+    },
+    {
+      "key": "0/49",
+      "bytes": 1684,
+      "sha256": "17a34e307565169b998b2aa5eac5021aace81916ffe24945a69112543f1a5dc1"
+    },
+    {
+      "key": "0/51",
+      "bytes": 2601,
+      "sha256": "dae47388621ac0d5d89cfc60f5331686c43db4f0b5331fdee8b33a5fcf7ca48b"
+    },
+    {
+      "key": "0/52",
+      "bytes": 255,
+      "sha256": "26bd1f553c519cb2004d00c7fbcb21fd09b0454fafa6ca896b7b58350c00beb3"
+    },
+    {
+      "key": "0/53",
+      "bytes": 453,
+      "sha256": "ca64a694cba307e7e7a4b5988ac85363c8b2725eed1bca7e041acd0978b55421"
+    },
+    {
+      "key": "0/54",
+      "bytes": 53,
+      "sha256": "021d4d5b080b8e56b14ebe5f7fe3559c6524dd7e2cdf7d55b622865cfbd665d4"
+    },
+    {
+      "key": "0/55",
+      "bytes": 282,
+      "sha256": "fd036a6a79554e11f573aaa3ea61397ca56b258a6ad7059e8fabbfcdfb21dea7"
+    },
+    {
+      "key": "0/56",
+      "bytes": 522,
+      "sha256": "4085d0820daace03d375dbb9a75b41bd3337f86f4d035dbf74e2a1aae7e0dbd3"
+    },
+    {
+      "key": "0/57",
+      "bytes": 98,
+      "sha256": "d509a47704def2f11b32c942953e628f615a4332d33c903ec4a9752ee87531b7"
+    },
+    {
+      "key": "0/58",
+      "bytes": 898,
+      "sha256": "a67431f2d274b54eab599df2ef784683d1ca4ca5815950b78c3e1aa80850be03"
+    },
+    {
+      "key": "0/59",
+      "bytes": 695,
+      "sha256": "c54ccda41b1e2bbba94f71ce6a84ff9932acf3a4f48930a70502e3c4f61fa9e3"
+    },
+    {
+      "key": "0/60",
+      "bytes": 2841,
+      "sha256": "f3b31edf224852d10ef0540bcbc5e7863e42039946693ba109564623de5f23d3"
+    },
+    {
+      "key": "0/61",
+      "bytes": 105,
+      "sha256": "b967447cf275fdcf456cac2a15b9cc074253f62b0e69da53c81593918c89a53a"
+    },
+    {
+      "key": "0/62",
+      "bytes": 6160,
+      "sha256": "892ab7293e7d528bfbf2687c0a5db2087f8e2eca64a7af88016f05df3eec793a"
+    },
+    {
+      "key": "0/64",
+      "bytes": 122,
+      "sha256": "c5dc834f842f9863f89bdb323b677a934bda06b53103b553ee3251bd07f62ddc"
+    },
+    {
+      "key": "0/65",
+      "bytes": 41,
+      "sha256": "5ba6fdf6169764382da75b276f021ba05073ecf4ca642194803366ed1ccd8473"
+    },
+    {
+      "key": "0/66",
+      "bytes": 418,
+      "sha256": "7484a9e31d52f82f2247612443de8cd29199bd9e25ab1e4216375dad84d4fb14"
+    },
+    {
+      "key": "0/67",
+      "bytes": 211,
+      "sha256": "e2a084a6313813031b97d49a046971a867895e8d395e2254101c41181c3e2e13"
+    },
+    {
+      "key": "0/68",
+      "bytes": 1585,
+      "sha256": "ea9a0486b6cee297875265a81ccbc39ce51d1af8d839c08b38fee31c487e0646"
+    },
+    {
+      "key": "0/69",
+      "bytes": 2099,
+      "sha256": "08e408034e3ff750b3f1f17c73f65abd8c9060be215eedcedf31015162f7a688"
+    },
+    {
+      "key": "0/70",
+      "bytes": 124,
+      "sha256": "1d12103247021c0a1d81efc004c5cf09f2d2245ee557f9fe685629450600a033"
+    },
+    {
+      "key": "0/72",
+      "bytes": 126,
+      "sha256": "a54d700dcbfdb7605d88c626530f8723290766e817f62a0ff78531a579b1892c"
+    },
+    {
+      "key": "0/73",
+      "bytes": 61,
+      "sha256": "0f0812260dfaae5ef4b0b760b635700686daa865774a62ed5cc64dfe45ec026b"
+    },
+    {
+      "key": "0/74",
+      "bytes": 391,
+      "sha256": "65a8ca8d1862b1b01bfa24c395b1c81e74b56d2673aaaedb1b38d7dd8484fa77"
+    },
+    {
+      "key": "0/75",
+      "bytes": 184,
+      "sha256": "79815e1e5941d56af10259142d4d6e7ae70bfa17b5e39106600e1856cd3fb54b"
+    },
+    {
+      "key": "0/76",
+      "bytes": 681,
+      "sha256": "8e4f144a11cd3cfcdfe143e9a4782892da179225e7cf8c2d87ca41c70407fda8"
+    },
+    {
+      "key": "0/77",
+      "bytes": 179,
+      "sha256": "0017be0c1b01b171cb0496cac129caedfc0c7776926ef2200040cdbef10e5a92"
+    },
+    {
+      "key": "0/78",
+      "bytes": 424,
+      "sha256": "65fac3c153f0c8df10cbe0e85439ee205f43f7c997773d316e6c49a67cd85758"
+    },
+    {
+      "key": "0/79",
+      "bytes": 24927,
+      "sha256": "4a85daa10e121c15671a6b26f5ffc0792bffb7ea6678868287320f0693801698"
+    },
+    {
+      "key": "0/81",
+      "bytes": 3307,
+      "sha256": "2c954065c7c75a5bc9e4a0608b983048a39c16650c6d92563307eae7deb37644"
+    },
+    {
+      "key": "0/82",
+      "bytes": 3589,
+      "sha256": "6444af0ebcb29564cf0753771c730a415718fabb5a94cc05dffe186f3ecb14b1"
+    },
+    {
+      "key": "0/83",
+      "bytes": 3510,
+      "sha256": "a27bf42c519ed89de740bb385fe2f1a956669665cbdff189a14e80f055ce0e14"
+    },
+    {
+      "key": "0/84",
+      "bytes": 26,
+      "sha256": "21d5dcb497df8b257d94919bdadcfe75b75d085d0f7b77ac2d8a813a9ca6e758"
+    },
+    {
+      "key": "0/85",
+      "bytes": 9348,
+      "sha256": "14e28e75ab5bdfea705839cf05c57f04e8a1f231c0486ea7d125d4b204c80c69"
+    },
+    {
+      "key": "1/0",
+      "bytes": 41,
+      "sha256": "bd4310fe8212a5622ed177d7c6a4035826861903c26e270a05ea1a71b3775c4a"
+    },
+    {
+      "key": "1/1",
+      "bytes": 8144,
+      "sha256": "f4fbb967e3b6f24ad7b4d23575bd6e11ab55f334fbc58b44162024813893cd42"
+    },
+    {
+      "key": "1/2",
+      "bytes": 841,
+      "sha256": "3f12bc9c2f722c25e3ae8754e0222a40e426c97b5de1e34846ccc19cf548a0b2"
+    },
+    {
+      "key": "1/3",
+      "bytes": 65,
+      "sha256": "82f18ab05aec5d4b8364600479053920474048e1c77f9d9820bab277822e25a9"
+    },
+    {
+      "key": "1/4",
+      "bytes": 59,
+      "sha256": "a37a96609da972113ff03126bb04777912abc505036ec4dee816883c42108fa5"
+    },
+    {
+      "key": "1/5",
+      "bytes": 39,
+      "sha256": "87b4fc0137f5d41e7fedc442441d192d64d0c9be65dd2d383fc54b30663dacf5"
+    },
+    {
+      "key": "1/6",
+      "bytes": 6,
+      "sha256": "340ddcb67a6204f742cd1e28e5b462622dde7daaa8ee36001897196aacdc6d47"
+    },
+    {
+      "key": "1/7",
+      "bytes": 621,
+      "sha256": "6217f810e69229e9f5669060826629d059576c7f5b4a22c71c064a3956b83b05"
+    },
+    {
+      "key": "1/8",
+      "bytes": 287,
+      "sha256": "089501b347e9f563c629d3bdab4fd561fff81d23ad0430cfd622c6056cd797b7"
+    },
+    {
+      "key": "1/9",
+      "bytes": 861,
+      "sha256": "465ae770fe1b2f2081290ff6ca75c7359ff2945bac8511dae87de9a715256c91"
+    },
+    {
+      "key": "2/0",
+      "bytes": 75,
+      "sha256": "c57daac15a3a762549facd6230f3f93ace84cfe4ec4aa59dc395a85894801f19"
+    },
+    {
+      "key": "2/1",
+      "bytes": 2249,
+      "sha256": "804ba37c0f4d25fba7a7e65e40b8e6190f3ef5f7caae1df5f07fcbcce3ff56d2"
+    },
+    {
+      "key": "2/2",
+      "bytes": 509,
+      "sha256": "8dcd64ea557de5a764fd1eb4dd0febf7dff178579186f8ce5192d567f59951c8"
+    },
+    {
+      "key": "2/3",
+      "bytes": 1084,
+      "sha256": "0c0327228e87230b8f1abc164349efe3c25aecb2681000672bf36cf616a0bbbc"
+    },
+    {
+      "key": "2/4",
+      "bytes": 4527,
+      "sha256": "5059b4fc35e8c46f1b117cba704ee5d19fa16c833f19eebf64c2802e50f196ef"
+    },
+    {
+      "key": "2/5",
+      "bytes": 26,
+      "sha256": "396fb7cb14b44d65bc42228eeeb009941b5a88dafd2f6191a43320e5339d60f6"
+    },
+    {
+      "key": "2/6",
+      "bytes": 510,
+      "sha256": "73f85e92493c438d40b80a84049642e87dcb8e2b8d93346f42b8f84ccd22d415"
+    },
+    {
+      "key": "2/7",
+      "bytes": 604,
+      "sha256": "1aa15fcc5a7c8a929aca9162360d44e3ca79e9ac69d87de1309e688a03167d60"
+    },
+    {
+      "key": "2/8",
+      "bytes": 1333,
+      "sha256": "d3ffbdea2ba46e6cd6804c9818d39a89aae79017c4ebf0d1ad7d7343f88b7627"
+    },
+    {
+      "key": "2/9",
+      "bytes": 7075,
+      "sha256": "6754fbd307ff47f075343d64e125df5d7779a2c40e01ffecb862f540e330d54d"
+    },
+    {
+      "key": "2/10",
+      "bytes": 5966,
+      "sha256": "066193309ba64c8d3e47853e00923fb8a3105a2eec133a94278b3391748307b5"
+    },
+    {
+      "key": "2/11",
+      "bytes": 487,
+      "sha256": "359215dfc2c3e35d018d59a117741d4710c0482362d3e0fcdd9e4cc4a2a53ab0"
+    },
+    {
+      "key": "2/12",
+      "bytes": 1473,
+      "sha256": "cb76b409aa3e7928db6f7c598f2ec3a81a2ff259af614ba5431cde9c511ade4d"
+    },
+    {
+      "key": "2/13",
+      "bytes": 4870,
+      "sha256": "84a82ec6db876eedb485883816c857bf0237045a20be682a19f5eb1d575a3ca9"
+    },
+    {
+      "key": "2/14",
+      "bytes": 821,
+      "sha256": "15b8459aa378f6678398fd7055f16c925459661813d0252ceb2131bc393d1ff1"
+    },
+    {
+      "key": "2/15",
+      "bytes": 597,
+      "sha256": "cb244b00527c944f7d277bb2cff9b91e31c1e682581f91abe2a09488685bb1f7"
+    },
+    {
+      "key": "2/16",
+      "bytes": 52,
+      "sha256": "a0ce31fd20613348c92d092e6a69fc1e633b2135701a20c131799565c9f8c333"
+    },
+    {
+      "key": "2/17",
+      "bytes": 1976,
+      "sha256": "873721e64aedaa7bc863a4efb0ce1aade3217059a7d29ac2252427e3e27c4abe"
+    },
+    {
+      "key": "2/18",
+      "bytes": 1819,
+      "sha256": "7bfcf5838ec78984524d25206832fd44ab161d8016e0761f7ed2e5c005c10d87"
+    },
+    {
+      "key": "2/19",
+      "bytes": 1245,
+      "sha256": "7914a1841531a89510c4a97673ba643dfdd8c1e0cad5d05c1c42d45486e3fb52"
+    },
+    {
+      "key": "2/20",
+      "bytes": 5187,
+      "sha256": "fc24317cd06202d057731208c9c80524e442b95dc4912b0e0f7e80a208a108d9"
+    },
+    {
+      "key": "2/21",
+      "bytes": 9119,
+      "sha256": "8df2b5f3753d7ace4401218dbdc4db4ff49edf74d304765d6d8d77749e584a36"
+    },
+    {
+      "key": "2/22",
+      "bytes": 9162,
+      "sha256": "04c2e2b0b7d7e7fabe8a06aa69d8e4888c387db5fabd973c182f8d5bdb9a8b43"
+    },
+    {
+      "key": "2/23",
+      "bytes": 61,
+      "sha256": "3a699ee03f47900af3ebcfb9eb35f035be65f08aab93b740dbc9d658e18d5a1f"
+    },
+    {
+      "key": "2/24",
+      "bytes": 218,
+      "sha256": "ada370f0f5be40abe0e105fdb81c21e12513fd476bd24c46d8c4df23335975ba"
+    },
+    {
+      "key": "2/25",
+      "bytes": 398,
+      "sha256": "fb88d9fd7f70a70c6e20e6dedc2153524902d395feba0cf3963480b59806e348"
+    },
+    {
+      "key": "2/27",
+      "bytes": 29,
+      "sha256": "e8e0d3d1c816adc57f78ced97449c8ce393f660f19121b64cfac0b4691ce2b56"
+    },
+    {
+      "key": "2/28",
+      "bytes": 158,
+      "sha256": "94d64c0e67169748d9291262950045622253e0e3ca056c8770e06ccf8460ef62"
+    },
+    {
+      "key": "2/30",
+      "bytes": 457,
+      "sha256": "9d24b2eb59ca288d9b43a5eba0642bd3b01a9de2c8a1c89661c43623b94206a3"
+    },
+    {
+      "key": "2/31",
+      "bytes": 116,
+      "sha256": "28c78dbe9898ef35aad89861ffeddde9860a87f14c3220bcc81834f3f17d4fd9"
+    },
+    {
+      "key": "2/32",
+      "bytes": 425,
+      "sha256": "c10dfb718f0bf7f2a26d5852eaac0d0a68dfb0c7d0a2ea92a10794607ea37108"
+    },
+    {
+      "key": "2/33",
+      "bytes": 1179,
+      "sha256": "1f64160157a7e10707cfd3d075134fb46107513312920d05f338512b454130bf"
+    },
+    {
+      "key": "2/34",
+      "bytes": 132,
+      "sha256": "bc8b00f0e00a003b63aee04b849d36aa5180e06b0b42b684e7b96f716dab2900"
+    },
+    {
+      "key": "2/35",
+      "bytes": 76,
+      "sha256": "346d5deff7700d756aaf153563acf4a9311923dddbb3369f0712a3ddfb751c9a"
+    },
+    {
+      "key": "2/36",
+      "bytes": 61,
+      "sha256": "0f0812260dfaae5ef4b0b760b635700686daa865774a62ed5cc64dfe45ec026b"
+    },
+    {
+      "key": "2/37",
+      "bytes": 401,
+      "sha256": "25ca94e7f49a97626afacd52ee462fdde80d67941223fea7d7f70fe643412f5c"
+    },
+    {
+      "key": "2/39",
+      "bytes": 52365,
+      "sha256": "60aa4d97b54102a991a95f5597d18c3c1fc1198e98aa7e23dce7fe2c67899833"
+    },
+    {
+      "key": "2/40",
+      "bytes": 104,
+      "sha256": "55e37f55771246b1c1f80d396acf93dcccd0faae1e02c1f279c022a2b72452c3"
+    },
+    {
+      "key": "2/41",
+      "bytes": 183,
+      "sha256": "3f9a10609d8e352aa8a0b27a9ae4c5474e721b6012570f527b421cfbd32aa926"
+    },
+    {
+      "key": "2/42",
+      "bytes": 249,
+      "sha256": "0bc67ee7e8da06981b43af3862e7659ec14eec67bf0d3df6a2f1093b98bde616"
+    },
+    {
+      "key": "2/43",
+      "bytes": 335,
+      "sha256": "7b06a9ee819e39dbd9e78f940957136fa694e4db3b468df7e62302b11c3db6d3"
+    },
+    {
+      "key": "2/44",
+      "bytes": 48,
+      "sha256": "1a23b22b98dcd7daa277803340d9dbe2f306a77338469a700c392ee47897db71"
+    },
+    {
+      "key": "2/45",
+      "bytes": 8724,
+      "sha256": "f387dedabecad9c4af89869a8c511d11feef6e8519afd1a9d6aa2f1100c3c73d"
+    },
+    {
+      "key": "2/46",
+      "bytes": 308,
+      "sha256": "a4f72e5af4430e9abae050f92553cb323527c4c5710d31cdbb223519880d6138"
+    },
+    {
+      "key": "2/47",
+      "bytes": 137,
+      "sha256": "93814c66d0f6fd03847c8aa7b6ea36bf0a43cf3b3cebd962a4a1b59450de7ae5"
+    },
+    {
+      "key": "2/48",
+      "bytes": 25,
+      "sha256": "33484795e0a5806b47a69a31db7c03adf3e6188691621fe1be25a29ae803a07a"
+    },
+    {
+      "key": "2/49",
+      "bytes": 184,
+      "sha256": "15afd9cbaabf6c0f02221ea8d2e2d42ea6b0ca2170bf255699f641dcd0685b2f"
+    },
+    {
+      "key": "2/50",
+      "bytes": 1684,
+      "sha256": "17a34e307565169b998b2aa5eac5021aace81916ffe24945a69112543f1a5dc1"
+    },
+    {
+      "key": "2/52",
+      "bytes": 2601,
+      "sha256": "dae47388621ac0d5d89cfc60f5331686c43db4f0b5331fdee8b33a5fcf7ca48b"
+    },
+    {
+      "key": "2/53",
+      "bytes": 255,
+      "sha256": "26bd1f553c519cb2004d00c7fbcb21fd09b0454fafa6ca896b7b58350c00beb3"
+    },
+    {
+      "key": "2/54",
+      "bytes": 453,
+      "sha256": "ca64a694cba307e7e7a4b5988ac85363c8b2725eed1bca7e041acd0978b55421"
+    },
+    {
+      "key": "2/55",
+      "bytes": 53,
+      "sha256": "021d4d5b080b8e56b14ebe5f7fe3559c6524dd7e2cdf7d55b622865cfbd665d4"
+    },
+    {
+      "key": "2/56",
+      "bytes": 282,
+      "sha256": "fd036a6a79554e11f573aaa3ea61397ca56b258a6ad7059e8fabbfcdfb21dea7"
+    },
+    {
+      "key": "2/57",
+      "bytes": 522,
+      "sha256": "4085d0820daace03d375dbb9a75b41bd3337f86f4d035dbf74e2a1aae7e0dbd3"
+    },
+    {
+      "key": "2/58",
+      "bytes": 98,
+      "sha256": "d509a47704def2f11b32c942953e628f615a4332d33c903ec4a9752ee87531b7"
+    },
+    {
+      "key": "2/59",
+      "bytes": 898,
+      "sha256": "a67431f2d274b54eab599df2ef784683d1ca4ca5815950b78c3e1aa80850be03"
+    },
+    {
+      "key": "2/60",
+      "bytes": 695,
+      "sha256": "c54ccda41b1e2bbba94f71ce6a84ff9932acf3a4f48930a70502e3c4f61fa9e3"
+    },
+    {
+      "key": "2/61",
+      "bytes": 2841,
+      "sha256": "f3b31edf224852d10ef0540bcbc5e7863e42039946693ba109564623de5f23d3"
+    },
+    {
+      "key": "2/62",
+      "bytes": 105,
+      "sha256": "b967447cf275fdcf456cac2a15b9cc074253f62b0e69da53c81593918c89a53a"
+    },
+    {
+      "key": "2/63",
+      "bytes": 9843,
+      "sha256": "78c7c9f2fbbe4354e56fb8dbe80dca635a06305ce9b285fe59c6095efe11e312"
+    },
+    {
+      "key": "2/65",
+      "bytes": 122,
+      "sha256": "c5dc834f842f9863f89bdb323b677a934bda06b53103b553ee3251bd07f62ddc"
+    },
+    {
+      "key": "2/66",
+      "bytes": 41,
+      "sha256": "5ba6fdf6169764382da75b276f021ba05073ecf4ca642194803366ed1ccd8473"
+    },
+    {
+      "key": "2/67",
+      "bytes": 418,
+      "sha256": "7484a9e31d52f82f2247612443de8cd29199bd9e25ab1e4216375dad84d4fb14"
+    },
+    {
+      "key": "2/68",
+      "bytes": 211,
+      "sha256": "e2a084a6313813031b97d49a046971a867895e8d395e2254101c41181c3e2e13"
+    },
+    {
+      "key": "2/69",
+      "bytes": 1585,
+      "sha256": "ea9a0486b6cee297875265a81ccbc39ce51d1af8d839c08b38fee31c487e0646"
+    },
+    {
+      "key": "2/71",
+      "bytes": 2099,
+      "sha256": "08e408034e3ff750b3f1f17c73f65abd8c9060be215eedcedf31015162f7a688"
+    },
+    {
+      "key": "2/72",
+      "bytes": 124,
+      "sha256": "1d12103247021c0a1d81efc004c5cf09f2d2245ee557f9fe685629450600a033"
+    },
+    {
+      "key": "2/74",
+      "bytes": 126,
+      "sha256": "a54d700dcbfdb7605d88c626530f8723290766e817f62a0ff78531a579b1892c"
+    },
+    {
+      "key": "2/75",
+      "bytes": 61,
+      "sha256": "0f0812260dfaae5ef4b0b760b635700686daa865774a62ed5cc64dfe45ec026b"
+    },
+    {
+      "key": "2/76",
+      "bytes": 391,
+      "sha256": "65a8ca8d1862b1b01bfa24c395b1c81e74b56d2673aaaedb1b38d7dd8484fa77"
+    },
+    {
+      "key": "2/77",
+      "bytes": 184,
+      "sha256": "79815e1e5941d56af10259142d4d6e7ae70bfa17b5e39106600e1856cd3fb54b"
+    },
+    {
+      "key": "2/78",
+      "bytes": 681,
+      "sha256": "8e4f144a11cd3cfcdfe143e9a4782892da179225e7cf8c2d87ca41c70407fda8"
+    },
+    {
+      "key": "2/79",
+      "bytes": 179,
+      "sha256": "0017be0c1b01b171cb0496cac129caedfc0c7776926ef2200040cdbef10e5a92"
+    },
+    {
+      "key": "2/80",
+      "bytes": 424,
+      "sha256": "65fac3c153f0c8df10cbe0e85439ee205f43f7c997773d316e6c49a67cd85758"
+    },
+    {
+      "key": "2/81",
+      "bytes": 24927,
+      "sha256": "4a85daa10e121c15671a6b26f5ffc0792bffb7ea6678868287320f0693801698"
+    },
+    {
+      "key": "2/83",
+      "bytes": 3307,
+      "sha256": "2c954065c7c75a5bc9e4a0608b983048a39c16650c6d92563307eae7deb37644"
+    },
+    {
+      "key": "2/84",
+      "bytes": 3589,
+      "sha256": "6444af0ebcb29564cf0753771c730a415718fabb5a94cc05dffe186f3ecb14b1"
+    },
+    {
+      "key": "2/85",
+      "bytes": 3510,
+      "sha256": "a27bf42c519ed89de740bb385fe2f1a956669665cbdff189a14e80f055ce0e14"
+    },
+    {
+      "key": "2/86",
+      "bytes": 26,
+      "sha256": "21d5dcb497df8b257d94919bdadcfe75b75d085d0f7b77ac2d8a813a9ca6e758"
+    },
+    {
+      "key": "2/87",
+      "bytes": 9348,
+      "sha256": "14e28e75ab5bdfea705839cf05c57f04e8a1f231c0486ea7d125d4b204c80c69"
+    },
+    {
+      "key": "3/0",
+      "bytes": 41,
+      "sha256": "ce1ddc54ddfa8e713364c135a5fb5cdcaa07b0c4f7c1e052b7cd5dd9a14bf619"
+    },
+    {
+      "key": "3/1",
+      "bytes": 41,
+      "sha256": "f17191c786d2d32ca487edec16ec160a3b81a6b6df8d1e9e802a2db67cd3319c"
+    },
+    {
+      "key": "3/2",
+      "bytes": 8296,
+      "sha256": "2677ec7959f80cd6eb673aef1de28e5337fd99c39113c60615fef1bbad811877"
+    },
+    {
+      "key": "3/3",
+      "bytes": 720,
+      "sha256": "074de75ad1bfc1d5b786c63c1f264c3e6e51d2229c50258c51a35f71671ed163"
+    },
+    {
+      "key": "3/4",
+      "bytes": 65,
+      "sha256": "cc99f7b256c0aa7e24b53c121d35320b4fab7f6bdd94b2f87ca42e73f42a2d40"
+    },
+    {
+      "key": "3/5",
+      "bytes": 45,
+      "sha256": "e62e5315dc7df2803afaa92c3e028ac53174582fed4a3bf1e9ebfd658fa9cc4f"
+    },
+    {
+      "key": "3/6",
+      "bytes": 25,
+      "sha256": "4c5c2ed2f05d4962ce7483f303fa9fa8f2b2f054e15994884b6b12d784e454a1"
+    },
+    {
+      "key": "3/7",
+      "bytes": 6,
+      "sha256": "340ddcb67a6204f742cd1e28e5b462622dde7daaa8ee36001897196aacdc6d47"
+    },
+    {
+      "key": "3/8",
+      "bytes": 69371,
+      "sha256": "66ff6edd08bd2e9ae03171ec01ec626361850401c34fb2c0d8fcf5da9f6c425f"
+    },
+    {
+      "key": "3/9",
+      "bytes": 557,
+      "sha256": "e420cda5086a5a16ac7913cc89de9b8d4a588ab53140a354b60867510b019ed0"
+    },
+    {
+      "key": "3/10",
+      "bytes": 1630,
+      "sha256": "fe5b6943e6b37aeaa2f9f689183afcf671add2a8cac12f1fb881c428cc84d593"
+    }
+  ],
+  "verified_bytes": 434140,
+  "parent_reviewed": true,
+  "remote_receipt_path": "/home/ultra/.local/state/backup-worktree-cleanup-20261205/guarded-task-links/batch-execute-20261205T012146Z-2108359-461cfe53d8db.json",
+  "remote_receipt": {
+    "at": "2026-12-05T01:21:52.529060+00:00",
+    "mode": "execute",
+    "plan_sha256": "aa3b777e549b1aa67f24fbafd28412157663e5b2b38fef3a4d173d47a7ce8c89",
+    "archives": [
+      {
+        "at": "2026-12-05T01:15:33.644492+00:00",
+        "project": "dotfiles",
+        "repository": "alex-mextner/archive-dotfiles-worktrees",
+        "ledger_ref": "refs/heads/archive/odroid-worktrees-20261205",
+        "ledger_sha": "b8bbd070ea446a40715b401778c739f0c0128e23",
+        "required_refs": {
+          "refs/heads/archive/odroid-worktrees-20261205": "b8bbd070ea446a40715b401778c739f0c0128e23",
+          "refs/wip/odroid-backup-20261205/index/ad524eaabe1a": "a797ec7ff6cb9ec315979200e637626d2509520a",
+          "refs/wip/odroid-backup-20261205/state/0136b586026000baf6f43bfb5359f360a3cea629": "0136b586026000baf6f43bfb5359f360a3cea629",
+          "refs/wip/odroid-backup-20261205/state/0ad37fb689e6b634b5022968e13dd7c1aad43eec": "0ad37fb689e6b634b5022968e13dd7c1aad43eec",
+          "refs/wip/odroid-backup-20261205/state/1932dd31ab6285cfb908960e838b3c8354bc5b25": "1932dd31ab6285cfb908960e838b3c8354bc5b25",
+          "refs/wip/odroid-backup-20261205/state/9695ed8932e244cf33e1440633a2fd7b86ba43f4": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+          "refs/wip/odroid-backup-20261205/state/a08aebad65811ad3891c5d75190ecdac597971d3": "a08aebad65811ad3891c5d75190ecdac597971d3",
+          "refs/wip/odroid-backup-20261205/state/c983059b19586fef77b32c2724accf86483cf46f": "c983059b19586fef77b32c2724accf86483cf46f",
+          "refs/wip/odroid-backup-20261205/state/ccec546a3929e1747ef5c7ea2609d4afbd114de0": "ccec546a3929e1747ef5c7ea2609d4afbd114de0",
+          "refs/wip/odroid-backup-20261205/head/ad524eaabe1a": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+          "refs/wip/odroid-backup-20261205/index/7c48e9177f4b": "e0ba4e81c1cc11acea038d9a29f820ec247d20ca",
+          "refs/wip/odroid-backup-20261205/state/216611b696a6a3ac33188f56278810dce86df674": "216611b696a6a3ac33188f56278810dce86df674",
+          "refs/wip/odroid-backup-20261205/state/2c86e3e3650bea16b9f472a72945515d33ca37f5": "2c86e3e3650bea16b9f472a72945515d33ca37f5",
+          "refs/wip/odroid-backup-20261205/state/6f459d65bd9b759f9a24b6bcce97b84e076ab354": "6f459d65bd9b759f9a24b6bcce97b84e076ab354",
+          "refs/wip/odroid-backup-20261205/state/7e231726e5f31da15b684caf0b9147e78781c02a": "7e231726e5f31da15b684caf0b9147e78781c02a",
+          "refs/wip/odroid-backup-20261205/state/e959d47f4fd8c2d824c8dca97ef0caadf005f360": "e959d47f4fd8c2d824c8dca97ef0caadf005f360",
+          "refs/wip/odroid-backup-20261205/head/7c48e9177f4b": "ccec546a3929e1747ef5c7ea2609d4afbd114de0"
+        },
+        "source_ids": [
+          "ad524eaabe1a",
+          "7c48e9177f4b"
+        ],
+        "source_paths": [
+          "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+          "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6"
+        ],
+        "destination": {
+          "at": "2026-12-05T01:00:24.362134+00:00",
+          "project": "dotfiles",
+          "source_count": 2,
+          "canonical_project": "https://github.com/alex-mextner/.files",
+          "canonical_github_readback": {
+            "full_name": "alex-mextner/.files",
+            "private": false,
+            "html_url": "https://github.com/alex-mextner/.files",
+            "archived": false
+          },
+          "repository": "alex-mextner/archive-dotfiles-worktrees",
+          "clone_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees.git",
+          "html_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees",
+          "private": true,
+          "owner_id": 111590326,
+          "created_this_run": true,
+          "existing_project_private": false,
+          "actions_enabled": false,
+          "ci_policy": "Actions disabled and read back before any source/history push; no collaborators added."
+        },
+        "archive_guard": {
+          "at": "2026-12-05T01:15:31.903025+00:00",
+          "repository": "alex-mextner/archive-dotfiles-worktrees",
+          "private": true,
+          "owner_id": 111590326,
+          "actions_enabled": false,
+          "required_refs_exact": true
+        },
+        "normal_reader_proof": [
+          {
+            "source_id": "ad524eaabe1a",
+            "path": "sources/ad524eaabe1a/manifest.json",
+            "sha256": "2b5051b6823ed0f31b78ee9752eff1377e7c4653a1a966cba041e56aba5567e3",
+            "url": "https://github.com/alex-mextner/archive-dotfiles-worktrees/blob/archive/odroid-worktrees-20261205/sources/ad524eaabe1a/manifest.json"
+          },
+          {
+            "source_id": "7c48e9177f4b",
+            "path": "sources/7c48e9177f4b/manifest.json",
+            "sha256": "b4780e489d5e57298b49566215ef2774b7664d860bb24afcc8cfea91d975814b",
+            "url": "https://github.com/alex-mextner/archive-dotfiles-worktrees/blob/archive/odroid-worktrees-20261205/sources/7c48e9177f4b/manifest.json"
+          }
+        ],
+        "native_checkpoint": {
+          "ref": "refs/wip/archive/odroid-worktrees-20261205/20261205T011524.514799Z",
+          "sha": "b8bbd070ea446a40715b401778c739f0c0128e23",
+          "created": 1796433324,
+          "branch": "archive/odroid-worktrees-20261205",
+          "detached": false,
+          "head": "",
+          "tree": "7613dbf7789739e28edd2833428790ac3cc42913",
+          "index_tree": "7613dbf7789739e28edd2833428790ac3cc42913",
+          "worktree": "/home/ultra/work/backup-odroid-cleanup-20261205/project-archives/dotfiles",
+          "reason": "manual",
+          "files": 9,
+          "staged": 9,
+          "untracked": 0,
+          "max_untracked": 104857600
+        },
+        "codec_sha256": "fab0e0541368ed341742643d04af7321132823df7b09dba9df04933ad9ac3f99",
+        "archives": 3,
+        "source_scans": [
+          {
+            "source_id": "ad524eaabe1a",
+            "exit": 0,
+            "report_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+          },
+          {
+            "source_id": "7c48e9177f4b",
+            "exit": 0,
+            "report_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+          }
+        ],
+        "source_bytes": 333840,
+        "source_file_count": 159
+      }
+    ],
+    "roots_before": [
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+        "signature": {
+          "device": 2081,
+          "inode": 28074943,
+          "mode": 448,
+          "bytes": 4096,
+          "mtime_ns": 1790796437093303992,
+          "ctime_ns": 1793614549785778733,
+          "uid": 1000,
+          "gid": 1000,
+          "nlink": 11,
+          "kind": "directory"
+        },
+        "regular_files": 79,
+        "symlinks": 7,
+        "directories": 20
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/retire-claude-wrappers",
+        "signature": {
+          "device": 2081,
+          "inode": 28073869,
+          "mode": 493,
+          "bytes": 4096,
+          "mtime_ns": 1790946395312770679,
+          "ctime_ns": 1793553538701832530,
+          "uid": 1000,
+          "gid": 1000,
+          "nlink": 4,
+          "kind": "directory"
+        },
+        "regular_files": 10,
+        "symlinks": 0,
+        "directories": 2
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+        "signature": {
+          "device": 2081,
+          "inode": 28074944,
+          "mode": 448,
+          "bytes": 4096,
+          "mtime_ns": 1790793511361597387,
+          "ctime_ns": 1793614549789778933,
+          "uid": 1000,
+          "gid": 1000,
+          "nlink": 11,
+          "kind": "directory"
+        },
+        "regular_files": 80,
+        "symlinks": 8,
+        "directories": 20
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/ship-pr6",
+        "signature": {
+          "device": 2081,
+          "inode": 28073870,
+          "mode": 493,
+          "bytes": 4096,
+          "mtime_ns": 1790946395328118968,
+          "ctime_ns": 1793553538797401793,
+          "uid": 1000,
+          "gid": 1000,
+          "nlink": 4,
+          "kind": "directory"
+        },
+        "regular_files": 11,
+        "symlinks": 0,
+        "directories": 2
+      }
+    ],
+    "owners_before": {
+      "observed_processes": 313,
+      "target_owners": [],
+      "unreadable_process_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "25",
+        "26",
+        "27",
+        "30",
+        "31",
+        "32",
+        "35",
+        "36",
+        "37",
+        "40",
+        "41",
+        "42",
+        "47",
+        "48",
+        "49",
+        "50",
+        "51",
+        "52",
+        "53",
+        "55",
+        "56",
+        "57",
+        "58",
+        "59",
+        "60",
+        "61",
+        "64",
+        "66",
+        "67",
+        "68",
+        "70",
+        "71",
+        "91",
+        "92",
+        "96",
+        "98",
+        "134",
+        "436",
+        "503",
+        "504",
+        "505",
+        "558",
+        "560",
+        "562",
+        "904",
+        "906",
+        "907",
+        "945",
+        "947",
+        "948",
+        "972",
+        "1006",
+        "1018",
+        "1020",
+        "1056",
+        "1089",
+        "1112",
+        "1113",
+        "1114",
+        "1118",
+        "1119",
+        "1120",
+        "1122",
+        "1123",
+        "1137",
+        "1138",
+        "1139",
+        "1201",
+        "1202",
+        "1209",
+        "1212",
+        "1217",
+        "1249",
+        "1259",
+        "1263",
+        "1264",
+        "1269",
+        "1279",
+        "1280",
+        "1281",
+        "1282",
+        "1283",
+        "1286",
+        "1344",
+        "1379",
+        "1469",
+        "1476",
+        "1479",
+        "1488",
+        "1490",
+        "1491",
+        "1492",
+        "1493",
+        "1506",
+        "1531",
+        "1710",
+        "1714",
+        "1842",
+        "1888",
+        "1892",
+        "1939",
+        "1941",
+        "2036",
+        "2127",
+        "2129",
+        "2132",
+        "2134",
+        "2135",
+        "2171",
+        "2203",
+        "2204",
+        "2238",
+        "2958",
+        "2965",
+        "3002",
+        "3055",
+        "3064",
+        "3076",
+        "3155",
+        "3244",
+        "3269",
+        "3285",
+        "3377",
+        "3405",
+        "3407",
+        "3469",
+        "3526",
+        "3545",
+        "3553",
+        "3574",
+        "3615",
+        "3643",
+        "3658",
+        "3683",
+        "3698",
+        "3704",
+        "3785",
+        "3792",
+        "3945",
+        "3958",
+        "3966",
+        "4038",
+        "4045",
+        "4059",
+        "4067",
+        "4082",
+        "4089",
+        "4104",
+        "4112",
+        "4182",
+        "4515",
+        "4516",
+        "4517",
+        "4518",
+        "4519",
+        "4520",
+        "4636",
+        "4637",
+        "4638",
+        "4639",
+        "4640",
+        "4682",
+        "4683",
+        "4975",
+        "5084",
+        "5109",
+        "5164",
+        "5225",
+        "5581",
+        "5656",
+        "5861",
+        "5862",
+        "5877",
+        "5932",
+        "5933",
+        "5934",
+        "7836",
+        "7866",
+        "9084",
+        "568471",
+        "568473",
+        "568574",
+        "1563154",
+        "1563155",
+        "1650261",
+        "1747651",
+        "1845548",
+        "1943270",
+        "2017234",
+        "2026773",
+        "2029434",
+        "2038623",
+        "2044618",
+        "2054878",
+        "2065173",
+        "2070100",
+        "2070724",
+        "2081867",
+        "2082515",
+        "2084922",
+        "2087652",
+        "2087679",
+        "2087682",
+        "2088103",
+        "2088113",
+        "2088544",
+        "2089510",
+        "2090640",
+        "2090966",
+        "2091170",
+        "2091289",
+        "2093651",
+        "2094223",
+        "2097059",
+        "2097088",
+        "2097589",
+        "2097730",
+        "2098529",
+        "2099019",
+        "2099402",
+        "2099931",
+        "2100472",
+        "2100869",
+        "2101035",
+        "2103025",
+        "2103405",
+        "2105565",
+        "2106476",
+        "2107542",
+        "2108144",
+        "2108157",
+        "2108358",
+        "2108406",
+        "2684302",
+        "2716035",
+        "2723308",
+        "2760340",
+        "2760341",
+        "2832399",
+        "2832400",
+        "2894640",
+        "3444529",
+        "3444530",
+        "3445755",
+        "3445756",
+        "3445765",
+        "3454842",
+        "3454910",
+        "3454916",
+        "3455580",
+        "3455645",
+        "3455653",
+        "3565065",
+        "3565088",
+        "3565135",
+        "3565139",
+        "3565148",
+        "3565149",
+        "3565157",
+        "3565188",
+        "3565190",
+        "3566661",
+        "3999669",
+        "3999857",
+        "3999858",
+        "4000364",
+        "4000755",
+        "4000765",
+        "4000769",
+        "4000770",
+        "4000771",
+        "4000773",
+        "4000774",
+        "4000775",
+        "4165110"
+      ],
+      "unreadable_maps_process_ids": [
+        "1",
+        "1201",
+        "1202",
+        "1209",
+        "1217",
+        "1379",
+        "1469",
+        "1476",
+        "1479",
+        "1488",
+        "1490",
+        "1491",
+        "1492",
+        "1493",
+        "1506",
+        "1531",
+        "1842",
+        "1888",
+        "1892",
+        "1939",
+        "1941",
+        "2036",
+        "2127",
+        "2129",
+        "2132",
+        "2134",
+        "2135",
+        "2171",
+        "2238",
+        "2958",
+        "2965",
+        "3002",
+        "3055",
+        "3064",
+        "3076",
+        "3155",
+        "3244",
+        "3269",
+        "3285",
+        "3377",
+        "3405",
+        "3407",
+        "3469",
+        "3526",
+        "3545",
+        "3553",
+        "3574",
+        "3615",
+        "3643",
+        "3658",
+        "3683",
+        "3698",
+        "3704",
+        "3785",
+        "3792",
+        "3945",
+        "3958",
+        "3966",
+        "4038",
+        "4045",
+        "4059",
+        "4067",
+        "4082",
+        "4089",
+        "4104",
+        "4112",
+        "4182",
+        "4515",
+        "4516",
+        "4517",
+        "4518",
+        "4519",
+        "4520",
+        "4636",
+        "4637",
+        "4638",
+        "4639",
+        "4640",
+        "4682",
+        "4683",
+        "4975",
+        "5084",
+        "5109",
+        "5164",
+        "5225",
+        "5581",
+        "5656",
+        "5861",
+        "5862",
+        "5877",
+        "5932",
+        "5933",
+        "5934",
+        "7836",
+        "7866",
+        "9084",
+        "568471",
+        "568473",
+        "1650261",
+        "1747651",
+        "1845548",
+        "1943270",
+        "2044618",
+        "2108144",
+        "2108157",
+        "2108358",
+        "2108406",
+        "3445765",
+        "3454842",
+        "3454910",
+        "3454916",
+        "3455580",
+        "3455645",
+        "3455653",
+        "3565065",
+        "3565088",
+        "3565135",
+        "3565139",
+        "3565148",
+        "3565149",
+        "3565157",
+        "3565188",
+        "3565190",
+        "3566661",
+        "3999669",
+        "3999857",
+        "3999858",
+        "4000364",
+        "4000755",
+        "4000765",
+        "4000769",
+        "4000770",
+        "4000771",
+        "4000773",
+        "4000774",
+        "4000775"
+      ]
+    },
+    "mounts_before": {
+      "mountinfo": "27 32 0:25 / /sys rw,nosuid,nodev,noexec,relatime shared:6 - sysfs sysfs rw\n28 32 0:26 / /proc rw,nosuid,nodev,noexec,relatime shared:11 - proc proc rw\n29 32 0:6 / /dev rw,nosuid,relatime shared:2 - devtmpfs udev rw,size=1784428k,nr_inodes=446107,mode=755\n30 29 0:27 / /dev/pts rw,nosuid,noexec,relatime shared:3 - devpts devpts rw,gid=5,mode=600,ptmxmode=000\n31 32 0:28 / /run rw,nosuid,nodev,noexec,relatime shared:5 - tmpfs tmpfs rw,size=385872k,mode=755\n32 1 179:1 / / rw,relatime shared:1 - ext4 /dev/mmcblk0p1 rw,errors=remount-ro\n33 27 0:7 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:7 - securityfs securityfs rw\n34 29 0:29 / /dev/shm rw,nosuid,nodev shared:4 - tmpfs tmpfs rw\n35 27 0:30 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:8 - cgroup2 cgroup2 rw,nsdelegate,favordynmods,memory_recursiveprot\n36 27 0:31 / /sys/fs/pstore rw,nosuid,nodev,noexec,relatime shared:9 - pstore none rw\n37 27 0:32 / /sys/fs/bpf rw,nosuid,nodev,noexec,relatime shared:10 - bpf bpf rw,mode=700\n38 28 0:33 / /proc/sys/fs/binfmt_misc rw,relatime shared:12 - autofs systemd-1 rw,fd=37,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=10672\n67 27 0:8 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime shared:15 - debugfs debugfs rw\n68 29 0:23 / /dev/mqueue rw,nosuid,nodev,noexec,relatime shared:14 - mqueue mqueue rw\n69 27 0:13 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime shared:13 - tracefs tracefs rw\n76 29 0:36 / /dev/hugepages rw,nosuid,nodev,relatime shared:16 - hugetlbfs hugetlbfs rw,pagesize=2M\n79 27 0:37 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime shared:17 - configfs configfs rw\n80 27 0:38 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime shared:18 - fusectl fusectl rw\n85 31 0:39 / /run/lock rw,nosuid,nodev,noexec,relatime shared:19 - tmpfs tmpfs rw,size=5120k\n113 31 0:41 / /run/credentials/systemd-resolved.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:21 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap\n174 31 0:47 / /run/credentials/systemd-networkd.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:105 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap\n42 32 0:50 / /tmp rw,nosuid,relatime shared:134 - tmpfs tmpfs rw\n47 38 0:51 / /proc/sys/fs/binfmt_misc rw,nosuid,nodev,noexec,relatime shared:157 - binfmt_misc binfmt_misc rw\n224 31 0:52 / /run/credentials/systemd-journald.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:164 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap\n54 31 0:54 / /run/user/1000 rw,nosuid,nodev,relatime shared:169 - tmpfs tmpfs rw,size=385868k,nr_inodes=96467,mode=700,uid=1000,gid=1000\n232 32 8:33 / /mnt/wd500 rw,noatime shared:177 - ext4 /dev/sdc1 rw\n247 32 8:33 /odroid-rt/ultra /home/ultra rw,noatime shared:177 - ext4 /dev/sdc1 rw\n255 32 8:33 /odroid-rt/containerd /var/lib/containerd rw,noatime shared:177 - ext4 /dev/sdc1 rw\n264 32 8:33 /odroid-rt/docker /var/lib/docker rw,noatime shared:177 - ext4 /dev/sdc1 rw\n272 32 8:33 /odroid-rt/www/ExpenseSyncBot /var/www/ExpenseSyncBot rw,noatime shared:177 - ext4 /dev/sdc1 rw\n280 67 0:13 / /sys/kernel/debug/tracing rw,nosuid,nodev,noexec,relatime shared:330 - tracefs tracefs rw\n321 32 8:33 /odroid-rt/www/ExpenseSyncBot-stage /var/www/ExpenseSyncBot-stage rw,noatime shared:177 - ext4 /dev/sdc1 rw\n329 32 8:33 /odroid-rt/www/actions-runner /var/www/actions-runner rw,noatime shared:177 - ext4 /dev/sdc1 rw\n519 31 0:60 / /run/credentials/getty@tty1.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:392 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap\n530 31 0:61 / /run/credentials/serial-getty@ttyAML0.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:443 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap\n339 1173 8:1 / /run/odroid-storage-quarantine/stale rw,nosuid,nodev,noexec,noatime - ext4 /dev/sda1 rw,shutdown\n529 264 0:62 / /var/lib/docker/rootfs/overlayfs/96a3223a3bfd164c76c63b04ad83f51f56e318205b35bfd1af0362cbec5a1674 rw,relatime shared:463 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1368/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/85/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/81/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/80/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/79/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/77/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/75/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/73/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/71/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/59/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1373/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1373/work\n540 232 0:62 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/96a3223a3bfd164c76c63b04ad83f51f56e318205b35bfd1af0362cbec5a1674 rw,relatime shared:463 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1368/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/85/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/81/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/80/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/79/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/77/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/75/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/73/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/71/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/59/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1373/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1373/work\n543 264 0:63 / /var/lib/docker/rootfs/overlayfs/66ba96ce71f96c7a58f51232a75490d1d5c3d27f5033d80e1f825535dea4a70b rw,relatime shared:482 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1694/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/452/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/451/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/450/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/449/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/448/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/447/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/446/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/445/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/444/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/443/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/442/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/441/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/60/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1695/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1695/work\n560 232 0:63 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/66ba96ce71f96c7a58f51232a75490d1d5c3d27f5033d80e1f825535dea4a70b rw,relatime shared:482 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1694/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/452/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/451/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/450/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/449/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/448/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/447/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/446/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/445/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/444/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/443/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/442/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/441/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/60/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1695/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1695/work\n586 264 0:66 / /var/lib/docker/rootfs/overlayfs/8b16a33ddcddea090646a6802eebef59f15e57f2c502aa072c8ffd2620147958 rw,relatime shared:501 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1366/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/68/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/63/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/56/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1370/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1370/work\n587 232 0:66 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/8b16a33ddcddea090646a6802eebef59f15e57f2c502aa072c8ffd2620147958 rw,relatime shared:501 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1366/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/68/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/63/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/56/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1370/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1370/work\n624 264 0:68 / /var/lib/docker/rootfs/overlayfs/609e5a46ce7292f37926c168a43dfc6729389abeb9e16708606d42b480030a31 rw,relatime shared:520 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1365/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/143/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/142/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/141/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/140/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/139/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/138/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/137/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/105/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/104/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/103/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/99/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/98/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/97/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/91/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/90/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/60/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1372/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1372/work\n625 232 0:68 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/609e5a46ce7292f37926c168a43dfc6729389abeb9e16708606d42b480030a31 rw,relatime shared:520 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1365/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/143/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/142/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/141/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/140/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/139/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/138/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/137/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/105/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/104/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/103/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/99/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/98/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/97/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/91/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/90/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/60/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1372/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1372/work\n676 264 0:70 / /var/lib/docker/rootfs/overlayfs/61f003473344e7a4aa368429c78d4981d6686381a32e1e20cba648921689ae44 rw,relatime shared:558 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1105/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1099/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1094/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1106/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1106/work\n677 232 0:70 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/61f003473344e7a4aa368429c78d4981d6686381a32e1e20cba648921689ae44 rw,relatime shared:558 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1105/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1099/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1094/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1106/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1106/work\n717 264 0:75 / /var/lib/docker/rootfs/overlayfs/cababbb61366151b35bf9165a5441dad0be1f740b60aba4f6d7542acc8cc25b7 rw,relatime shared:596 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4088/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3837/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3836/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3835/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4089/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4089/work\n718 264 0:74 / /var/lib/docker/rootfs/overlayfs/f21476ff9058898da86257d4336121b3901a93f2308e6180b5b4ca71d794baa1 rw,relatime shared:577 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3767/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3758/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3755/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3754/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3768/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3768/work\n720 232 0:74 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/f21476ff9058898da86257d4336121b3901a93f2308e6180b5b4ca71d794baa1 rw,relatime shared:577 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3767/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3758/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3755/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3754/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3768/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3768/work\n739 232 0:75 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/cababbb61366151b35bf9165a5441dad0be1f740b60aba4f6d7542acc8cc25b7 rw,relatime shared:596 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4088/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3837/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3836/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3835/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4089/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4089/work\n802 264 0:80 / /var/lib/docker/rootfs/overlayfs/26dfed27f40fbd13d8b5532191fa4e791e7a20a025a67f638aa5b6c1b5b7c22d rw,relatime shared:615 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1182/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/110/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/109/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/108/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/107/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/87/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/86/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/67/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/65/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1184/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1184/work\n803 232 0:80 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/26dfed27f40fbd13d8b5532191fa4e791e7a20a025a67f638aa5b6c1b5b7c22d rw,relatime shared:615 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1182/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/110/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/109/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/108/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/107/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/87/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/86/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/67/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/65/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1184/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1184/work\n822 264 0:76 / /var/lib/docker/rootfs/overlayfs/84deefa85b503430d89a5e880b3606d9b66f9b3cc33d9866900ea6d72afdfabb rw,relatime shared:634 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3752/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3728/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3725/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3724/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3720/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3716/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3712/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3708/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3704/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3701/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3700/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3697/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/78/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/76/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/74/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/72/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/70/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/69/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/66/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3753/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3753/work\n823 264 0:81 / /var/lib/docker/rootfs/overlayfs/fd828ce8fc93dd3df76130ec47cc160b6f9e5045fd06c1f68901cb67a09a5e37 rw,relatime shared:653 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4052/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/170/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/169/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/165/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/157/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/155/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/118/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/117/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/116/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/115/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/106/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/82/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/61/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/52/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4053/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4053/work\n824 232 0:76 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/84deefa85b503430d89a5e880b3606d9b66f9b3cc33d9866900ea6d72afdfabb rw,relatime shared:634 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3752/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3728/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3725/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3724/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3720/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3716/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3712/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3708/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3704/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3701/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3700/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3697/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/78/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/76/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/74/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/72/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/70/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/69/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/66/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3753/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3753/work\n843 232 0:81 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/fd828ce8fc93dd3df76130ec47cc160b6f9e5045fd06c1f68901cb67a09a5e37 rw,relatime shared:653 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4052/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/170/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/169/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/165/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/157/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/155/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/118/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/117/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/116/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/115/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/106/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/82/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/61/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/52/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4053/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4053/work\n908 264 0:85 / /var/lib/docker/rootfs/overlayfs/5b2adc7a263aed021ab6bd0cf3a1bc38f8f6ae2c19008560771cad64946d05b0 rw,relatime shared:672 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1364/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/164/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/163/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/162/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/161/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/160/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/159/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/158/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/156/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/154/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/153/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/136/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/135/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/134/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/84/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/83/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/64/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/62/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/51/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1371/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1371/work\n909 264 0:84 / /var/lib/docker/rootfs/overlayfs/86100b80338d3deed8562b839a13b4350238d72fc96bcda1e6a37892f8ad92bf rw,relatime shared:691 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4219/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/168/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/167/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/166/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/152/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/151/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/150/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/149/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/148/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/147/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/146/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/145/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/144/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/133/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/132/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/131/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/129/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/128/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/102/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/101/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/100/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/89/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/88/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/53/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4220/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4220/work\n910 232 0:85 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/5b2adc7a263aed021ab6bd0cf3a1bc38f8f6ae2c19008560771cad64946d05b0 rw,relatime shared:672 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1364/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/164/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/163/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/162/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/161/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/160/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/159/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/158/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/156/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/154/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/153/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/136/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/135/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/134/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/84/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/83/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/64/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/62/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/51/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1371/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1371/work\n929 232 0:84 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/86100b80338d3deed8562b839a13b4350238d72fc96bcda1e6a37892f8ad92bf rw,relatime shared:691 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4219/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/168/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/167/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/166/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/152/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/151/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/150/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/149/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/148/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/147/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/146/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/145/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/144/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/133/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/132/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/131/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/129/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/128/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/102/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/101/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/100/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/89/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/88/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/53/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4220/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4220/work\n957 264 0:88 / /var/lib/docker/rootfs/overlayfs/46cbff7f7f6e8574bc52f519534af802f3792ee1b1ff0f0338c8b9d6392455e3 rw,relatime shared:710 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1367/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/130/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/114/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/113/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/112/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/111/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/96/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/95/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/54/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1369/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1369/work\n958 232 0:88 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/46cbff7f7f6e8574bc52f519534af802f3792ee1b1ff0f0338c8b9d6392455e3 rw,relatime shared:710 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1367/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/130/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/114/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/113/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/112/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/111/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/96/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/95/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/54/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1369/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1369/work\n1025 264 0:90 / /var/lib/docker/rootfs/overlayfs/ab34b14422f15db9cbb70b2ae6c48b61c8bbec5ead111ee018599170b32fc145 rw,relatime shared:729 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3748/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3747/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3746/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3745/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3744/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3750/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3750/work\n1026 232 0:90 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/ab34b14422f15db9cbb70b2ae6c48b61c8bbec5ead111ee018599170b32fc145 rw,relatime shared:729 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3748/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3747/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3746/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3745/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3744/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3750/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/3750/work\n1030 264 0:91 / /var/lib/docker/rootfs/overlayfs/8fc87b15600cc8e713ed660e0c3b190ea71d2d4748353260037105d5b0cfdda8 rw,relatime shared:748 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1696/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1678/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1675/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1674/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1670/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1666/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1662/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1658/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1655/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1654/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1651/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1650/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1647/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/455/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/454/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/453/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1697/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1697/work\n1031 264 0:92 / /var/lib/docker/rootfs/overlayfs/4f01dbd2f47912dbc4d2ffe003a57226c2cea10b0d1363b218b42b702005dbf0 rw,relatime shared:767 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1247/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/170/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/169/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/165/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/157/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/155/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/118/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/117/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/116/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/115/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/106/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/82/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/61/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/52/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1248/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1248/work\n1047 232 0:91 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/8fc87b15600cc8e713ed660e0c3b190ea71d2d4748353260037105d5b0cfdda8 rw,relatime shared:748 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1696/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1678/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1675/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1674/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1670/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1666/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1662/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1658/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1655/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1654/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1651/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1650/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1647/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/455/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/454/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/453/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/4/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1697/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1697/work\n1066 232 0:92 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/4f01dbd2f47912dbc4d2ffe003a57226c2cea10b0d1363b218b42b702005dbf0 rw,relatime shared:767 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1247/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/170/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/169/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/165/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/157/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/155/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/118/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/117/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/116/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/115/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/106/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/82/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/61/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/52/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1248/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1248/work\n1085 31 0:4 net:[4026531833] /run/docker/netns/default rw shared:786 - nsfs nsfs rw\n1095 31 0:4 net:[4026532454] /run/docker/netns/4f11b27a1362 rw shared:796 - nsfs nsfs rw\n1103 31 0:4 net:[4026532518] /run/docker/netns/b85598f3707e rw shared:806 - nsfs nsfs rw\n1099 31 0:4 net:[4026532385] /run/docker/netns/de173336b3e2 rw shared:816 - nsfs nsfs rw\n1249 31 0:4 net:[4026532783] /run/docker/netns/eac79886644e rw shared:836 - nsfs nsfs rw\n1144 31 0:4 net:[4026532719] /run/docker/netns/52d90fabb09a rw shared:846 - nsfs nsfs rw\n1320 31 0:4 net:[4026532847] /run/docker/netns/6478cfaa5ff2 rw shared:856 - nsfs nsfs rw\n1521 31 0:4 net:[4026532975] /run/docker/netns/af7c45cb5260 rw shared:876 - nsfs nsfs rw\n1568 31 0:4 net:[4026533193] /run/docker/netns/dcce6067a856 rw shared:886 - nsfs nsfs rw\n1382 31 0:4 net:[4026533121] /run/docker/netns/c2fb671c25e2 rw shared:896 - nsfs nsfs rw\n1160 31 0:4 net:[4026533039] /run/docker/netns/0eb6615682aa rw shared:916 - nsfs nsfs rw\n656 264 0:67 / /var/lib/docker/rootfs/overlayfs/e150f31cc0034f19641e3883ba69a1b6a291e632b41b039bc4fb3bea8fdecc72 rw,relatime shared:539 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1181/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/78/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/76/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/74/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/72/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/70/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/69/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/66/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1186/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1186/work\n657 232 0:67 / /mnt/wd500/odroid-rt/docker/rootfs/overlayfs/e150f31cc0034f19641e3883ba69a1b6a291e632b41b039bc4fb3bea8fdecc72 rw,relatime shared:539 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1181/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/78/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/76/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/74/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/72/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/70/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/69/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/66/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/57/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1186/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1186/work\n644 31 0:4 net:[4026532582] /run/docker/netns/baaf5938093e rw shared:826 - nsfs nsfs rw\n1104 31 0:100 / /run/user/0 rw,nosuid,nodev,relatime shared:1044 - tmpfs tmpfs rw,size=385868k,nr_inodes=96467,mode=700\n1173 31 0:28 /odroid-storage-quarantine /run/odroid-storage-quarantine rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,size=385872k,mode=755\n62 32 8:65 / /mnt/storage rw,nosuid,nodev,noexec,noatime shared:20 - ext4 /dev/sde1 rw\n366 31 0:4 net:[4026532911] /run/docker/netns/cbb45e56ebef rw shared:870 - nsfs nsfs rw\n365 31 0:4 net:[4026532654] /run/docker/netns/610fd25c864e rw shared:455 - nsfs nsfs rw\n",
+      "covering_mount_lines": [
+        "32 1 179:1 / / rw,relatime shared:1 - ext4 /dev/mmcblk0p1 rw,errors=remount-ro",
+        "232 32 8:33 / /mnt/wd500 rw,noatime shared:177 - ext4 /dev/sdc1 rw"
+      ],
+      "source_filesystem_subtrees": [
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/retire-claude-wrappers",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/retire-claude-wrappers",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/ship-pr6",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/ship-pr6",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.worktrees/dirty",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.worktrees/dirty",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/dirty",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/dirty",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest-20260923/prim/.git/worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.git/worktrees/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.git/worktrees/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.git/worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-forgejo-cutover-20260922/prim/.git/worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.git/worktrees/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.git/worktrees/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.git/worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/cascade-tasks-rig-routing-20260922/prim/.git/worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/sibling-old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/sibling-old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.worktrees/dirty",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.worktrees/dirty",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/dirty",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/dirty",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        },
+        {
+          "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/old",
+          "filesystem_path": "/mac-backups/root/macbook-20261002/home/.claude/jobs/e9478062/tmp/migrate-selftest/prim/.git/worktrees/old",
+          "device": "8:33",
+          "covering_mount_id": "232"
+        }
+      ]
+    },
+    "removed": [
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+        "source_id": "ad524eaabe1a",
+        "source_inode": 28074943,
+        "files": 86,
+        "directories": 20,
+        "completed_at": "2026-12-05T01:21:52.689379+00:00"
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/retire-claude-wrappers",
+        "source_id": "ad524eaabe1a",
+        "source_inode": 28073869,
+        "files": 10,
+        "directories": 2,
+        "completed_at": "2026-12-05T01:21:52.762290+00:00"
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+        "source_id": "7c48e9177f4b",
+        "source_inode": 28074944,
+        "files": 88,
+        "directories": 20,
+        "completed_at": "2026-12-05T01:21:52.814438+00:00"
+      },
+      {
+        "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/ship-pr6",
+        "source_id": "7c48e9177f4b",
+        "source_inode": 28073870,
+        "files": 11,
+        "directories": 2,
+        "completed_at": "2026-12-05T01:21:52.841962+00:00"
+      }
+    ],
+    "log": "/tmp/odroid-backup-cleanup-20261205/remove-batch-20261205T012146Z-2108359-461cfe53d8db.log",
+    "finished_at": "2026-12-05T01:21:53.288702+00:00"
+  }
+}
