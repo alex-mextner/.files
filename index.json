@@ -1,0 +1,22 @@
+{
+  "kind": "archival-snapshots-not-shipped-or-merged",
+  "project": "dotfiles-local-origin",
+  "batch": "002",
+  "sources": [
+    {
+      "id": "dfc2d8cdfce0",
+      "original_path": "/run/media/ultra/backups/ha-torrent-search-20261114/pc-login-source/.worktrees/pc-login-ub187",
+      "head": "e4cb2711dc680eaf9d70fbec68ed8e2152a42e14",
+      "files": 381,
+      "manifest": "sources/dfc2d8cdfce0/manifest.json"
+    }
+  ],
+  "required_source_refs": {
+    "refs/wip/ubuntu-backup-20261205/head/dfc2d8cdfce0": "e4cb2711dc680eaf9d70fbec68ed8e2152a42e14",
+    "refs/wip/ubuntu-backup-20261205/index/dfc2d8cdfce0": "83e6090f3e232f78d8404068e0dec2343585344e",
+    "refs/wip/ubuntu-backup-20261205/state/318f6311886d9f27784e3984e0b91f179e192fae": "318f6311886d9f27784e3984e0b91f179e192fae",
+    "refs/wip/ubuntu-backup-20261205/state/a20373f1905b95c243997f9621325708ed4ed169": "a20373f1905b95c243997f9621325708ed4ed169",
+    "refs/wip/ubuntu-backup-20261205/state/e4cb2711dc680eaf9d70fbec68ed8e2152a42e14": "e4cb2711dc680eaf9d70fbec68ed8e2152a42e14"
+  },
+  "collection_script_sha256": "772de66c0c123bb4aa4812baea24a670a3368a1ead12c8ed0c4ea1ec25213bbe"
+}
