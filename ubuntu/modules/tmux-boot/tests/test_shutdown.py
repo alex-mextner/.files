@@ -523,6 +523,24 @@ class BootSelfcheck(unittest.TestCase):
         self.assertIn("--key tmux-boot-selfcheck", calls[0])
         self.assertIn("older than the end of the previous boot", calls[0])
 
+    def test_unchanged_saves_before_poweroff_count_as_fresh(self):
+        # an idle server: the snapshot is old, but the saves that ran until poweroff all found it unchanged
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=unchanged reason=continuum detail=x\n" % (self.prev_end - 120))
+            f.write("epoch=%d result=degenerate reason=continuum detail=x\n" % (self.prev_end - 10))
+            f.write("epoch=%d result=ok reason=continuum detail=x\n" % (self.now - 60))
+        r = self.run_check()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("shutdown save landed (120s before poweroff)", r.stdout)
+
+    def test_degenerate_saves_do_not_make_a_stale_snapshot_fresh(self):
+        self.snapshot("20260101T000000", self.prev_end - 5 * 3600)
+        with open(os.path.join(self.e.state, "save-history"), "w") as f:
+            f.write("epoch=%d result=degenerate reason=continuum detail=x\n" % (self.prev_end - 10))
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+
     def test_snapshots_of_this_boot_do_not_count(self):
         # autosave of the restored server wrote a fresh file after boot; the shutdown snapshot is the old one
         self.snapshot("old", self.prev_end - 5 * 3600)

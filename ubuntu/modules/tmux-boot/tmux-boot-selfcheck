@@ -84,6 +84,15 @@ for f in "$dir"/tmux_resurrect_*.txt; do
   [ "$m" -lt "$boot_start" ] && [ "$m" -gt "$snap" ] && snap=$m
 done
 
+# A save that found the server unchanged writes no new snapshot (tmux-resurrect drops a file equal to `last`), so an idle
+# server leaves an old snapshot while every save still ran. tmux-save-now records each `ok`/`unchanged` outcome in
+# save-history: the newest one from before this boot is the real moment of the last good save. (`degenerate` and
+# `failed` outcomes do not count: they held `last` back.)
+if [ "$snap" -ne 0 ] && [ -r "$state_dir/save-history" ]; then
+  hist=$(awk -v b="$boot_start" '{ split($1, e, "="); if (($2 == "result=ok" || $2 == "result=unchanged") && e[2] + 0 < b && e[2] + 0 > m) m = e[2] + 0 } END { print m + 0 }' "$state_dir/save-history" 2>/dev/null)
+  [[ $hist =~ ^[0-9]+$ ]] && [ "$hist" -gt "$snap" ] && snap=$hist
+fi
+
 if [ "$snap" -eq 0 ]; then
   log "no snapshot from before this boot in $dir, nothing to compare"
   exit 0
