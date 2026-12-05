@@ -1,0 +1,65 @@
+{
+  "at": "2026-12-05T01:23:22.509742+00:00",
+  "project": "dotfiles",
+  "batch": "dotfiles-fixtures",
+  "source_archive_ref": "refs/heads/archive/odroid-worktrees-20261205",
+  "source_archive_sha": "b8bbd070ea446a40715b401778c739f0c0128e23",
+  "worktree_copies_removed": 2,
+  "copied_gitdirs_removed": 2,
+  "regular_files_verified": 180,
+  "symlink_targets_verified": 15,
+  "verified_bytes": 425601,
+  "source_ids": [
+    "7c48e9177f4b",
+    "ad524eaabe1a"
+  ],
+  "removed": [
+    {
+      "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+      "source_id": "ad524eaabe1a",
+      "source_inode": 28074943,
+      "files": 86,
+      "directories": 20,
+      "completed_at": "2026-12-05T01:21:52.689379+00:00"
+    },
+    {
+      "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/retire-claude-wrappers",
+      "source_id": "ad524eaabe1a",
+      "source_inode": 28073869,
+      "files": 10,
+      "directories": 2,
+      "completed_at": "2026-12-05T01:21:52.762290+00:00"
+    },
+    {
+      "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+      "source_id": "7c48e9177f4b",
+      "source_inode": 28074944,
+      "files": 88,
+      "directories": 20,
+      "completed_at": "2026-12-05T01:21:52.814438+00:00"
+    },
+    {
+      "path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.git/worktrees/ship-pr6",
+      "source_id": "7c48e9177f4b",
+      "source_inode": 28073870,
+      "files": 11,
+      "directories": 2,
+      "completed_at": "2026-12-05T01:21:52.841962+00:00"
+    }
+  ],
+  "filesystem_before": {
+    "at": "2026-12-05T01:21:40.321699+00:00",
+    "path": "/mnt/wd500",
+    "available_bytes": 68420083712,
+    "free_bytes": 93442199552
+  },
+  "filesystem_after": {
+    "at": "2026-12-05T01:22:11.484521+00:00",
+    "path": "/mnt/wd500",
+    "available_bytes": 68421726208,
+    "free_bytes": 93443842048
+  },
+  "observed_available_byte_change_including_concurrent_host_activity": 1642496,
+  "primary_checkout_and_common_objects_removed": false,
+  "opaque_files_moved": 0
+}

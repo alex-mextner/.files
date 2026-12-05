@@ -1,0 +1,10 @@
+{
+  "approved": true,
+  "approved_by": "parent /root after exact path/code/live-ref review",
+  "approved_at": "2026-12-05T01:21:39.448164+00:00",
+  "plan_sha256": "aa3b777e549b1aa67f24fbafd28412157663e5b2b38fef3a4d173d47a7ce8c89",
+  "remote_script_sha256": "fe500344e66b48ad57824bbac570859d3535ca32279691758a3f87a8defa2ae7",
+  "local_script_sha256": "7ed77bb90ba1d4cc90baf99b264aab61a80b86230d5db2b3e7a394577a5a5e84",
+  "verification_receipt_sha256": "22134f083a4b713068d08051ca0ecb1f08b55aa1129b24b3cd742cfb7acebfc9",
+  "scope": "Only 12 dotfiles/fixture worktrees and 12 exact copied registrations in the immutable plan."
+}
