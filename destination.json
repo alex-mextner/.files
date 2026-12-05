@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-05T01:00:24.362134+00:00",
+  "project": "dotfiles",
+  "source_count": 2,
+  "canonical_project": "https://github.com/alex-mextner/.files",
+  "canonical_github_readback": {
+    "full_name": "alex-mextner/.files",
+    "private": false,
+    "html_url": "https://github.com/alex-mextner/.files",
+    "archived": false
+  },
+  "repository": "alex-mextner/archive-dotfiles-worktrees",
+  "clone_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees.git",
+  "html_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees",
+  "private": true,
+  "owner_id": 111590326,
+  "created_this_run": true,
+  "existing_project_private": false,
+  "actions_enabled": false,
+  "ci_policy": "Actions disabled and read back before any source/history push; no collaborators added."
+}

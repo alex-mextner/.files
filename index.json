@@ -1,0 +1,46 @@
+{
+  "project": "dotfiles",
+  "kind": "archival-snapshots-not-shipped-or-merged",
+  "sources": [
+    {
+      "source_id": "ad524eaabe1a",
+      "original_path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/retire-claude-wrappers",
+      "original_branch": "ref: refs/heads/retire-claude-wrappers",
+      "head": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+      "metadata_unavailable_at_discovery": false,
+      "files": 79,
+      "opaque_files": 0,
+      "pruned_generated_candidates": 0,
+      "manifest": "sources/ad524eaabe1a/manifest.json"
+    },
+    {
+      "source_id": "7c48e9177f4b",
+      "original_path": "/mnt/wd500/mac-backups/root/macbook-20261002/home/.files/.worktrees/ship-pr6",
+      "original_branch": "ref: refs/heads/ship-pr6",
+      "head": "ccec546a3929e1747ef5c7ea2609d4afbd114de0",
+      "metadata_unavailable_at_discovery": false,
+      "files": 80,
+      "opaque_files": 0,
+      "pruned_generated_candidates": 0,
+      "manifest": "sources/7c48e9177f4b/manifest.json"
+    }
+  ],
+  "required_source_refs": {
+    "refs/wip/odroid-backup-20261205/index/ad524eaabe1a": "a797ec7ff6cb9ec315979200e637626d2509520a",
+    "refs/wip/odroid-backup-20261205/state/0136b586026000baf6f43bfb5359f360a3cea629": "0136b586026000baf6f43bfb5359f360a3cea629",
+    "refs/wip/odroid-backup-20261205/state/0ad37fb689e6b634b5022968e13dd7c1aad43eec": "0ad37fb689e6b634b5022968e13dd7c1aad43eec",
+    "refs/wip/odroid-backup-20261205/state/1932dd31ab6285cfb908960e838b3c8354bc5b25": "1932dd31ab6285cfb908960e838b3c8354bc5b25",
+    "refs/wip/odroid-backup-20261205/state/9695ed8932e244cf33e1440633a2fd7b86ba43f4": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+    "refs/wip/odroid-backup-20261205/state/a08aebad65811ad3891c5d75190ecdac597971d3": "a08aebad65811ad3891c5d75190ecdac597971d3",
+    "refs/wip/odroid-backup-20261205/state/c983059b19586fef77b32c2724accf86483cf46f": "c983059b19586fef77b32c2724accf86483cf46f",
+    "refs/wip/odroid-backup-20261205/state/ccec546a3929e1747ef5c7ea2609d4afbd114de0": "ccec546a3929e1747ef5c7ea2609d4afbd114de0",
+    "refs/wip/odroid-backup-20261205/head/ad524eaabe1a": "9695ed8932e244cf33e1440633a2fd7b86ba43f4",
+    "refs/wip/odroid-backup-20261205/index/7c48e9177f4b": "e0ba4e81c1cc11acea038d9a29f820ec247d20ca",
+    "refs/wip/odroid-backup-20261205/state/216611b696a6a3ac33188f56278810dce86df674": "216611b696a6a3ac33188f56278810dce86df674",
+    "refs/wip/odroid-backup-20261205/state/2c86e3e3650bea16b9f472a72945515d33ca37f5": "2c86e3e3650bea16b9f472a72945515d33ca37f5",
+    "refs/wip/odroid-backup-20261205/state/6f459d65bd9b759f9a24b6bcce97b84e076ab354": "6f459d65bd9b759f9a24b6bcce97b84e076ab354",
+    "refs/wip/odroid-backup-20261205/state/7e231726e5f31da15b684caf0b9147e78781c02a": "7e231726e5f31da15b684caf0b9147e78781c02a",
+    "refs/wip/odroid-backup-20261205/state/e959d47f4fd8c2d824c8dca97ef0caadf005f360": "e959d47f4fd8c2d824c8dca97ef0caadf005f360",
+    "refs/wip/odroid-backup-20261205/head/7c48e9177f4b": "ccec546a3929e1747ef5c7ea2609d4afbd114de0"
+  }
+}
