@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-05T01:00:24.362134+00:00",
+  "project": ".files",
+  "source_count": 2,
+  "canonical_project": "https://github.com/alex-mextner/.files",
+  "canonical_github_readback": {
+    "full_name": "alex-mextner/.files",
+    "private": false,
+    "html_url": "https://github.com/alex-mextner/.files",
+    "archived": false
+  },
+  "repository": "alex-mextner/archive-dotfiles-worktrees",
+  "clone_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees.git",
+  "html_url": "https://github.com/alex-mextner/archive-dotfiles-worktrees",
+  "private": true,
+  "owner_id": 111590326,
+  "created_this_run": true,
+  "existing_project_private": false,
+  "actions_enabled": false,
+  "ci_policy": "Actions disabled and read back before any source/history push; no collaborators added.",
+  "original_destination_receipt": "/home/ultra/.local/state/conloca-worktree-cleanup-20261204/odroid/destinations/dotfiles.json",
+  "original_destination_receipt_sha256": "99aaf1608c250f227d9b7b2cbb6474c7d7d0cbc20fa75b190e73e4fdcdea914d",
+  "ubuntu_canonical_identity_readback": {
+    "id": 1176998965,
+    "full_name": "alex-mextner/.files",
+    "html_url": "https://github.com/alex-mextner/.files",
+    "private": false,
+    "archived": false
+  },
+  "at_ubuntu_reuse": "2026-12-05T07:26:51.881971+00:00"
+}

@@ -1,0 +1,148 @@
+{
+  "kind": "archival-snapshots-not-shipped-or-merged",
+  "project": ".files",
+  "batch": "001",
+  "sources": [
+    {
+      "id": "1e29148e7e7e",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-paired-lifecycle-20261127",
+      "head": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+      "files": 386,
+      "manifest": "sources/1e29148e7e7e/manifest.json"
+    },
+    {
+      "id": "2be4ba4aed37",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/moshi-secure-20261203/dotfiles/.worktrees/moshi-secure-workspace",
+      "head": "2dbbbafee4e9458ba9691fa1abe4875e106f5f4a",
+      "files": 394,
+      "manifest": "sources/2be4ba4aed37/manifest.json"
+    },
+    {
+      "id": "2d848628de5a",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-paired-lifecycle-r5-20261127",
+      "head": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+      "files": 396,
+      "manifest": "sources/2d848628de5a/manifest.json"
+    },
+    {
+      "id": "2def46ea2200",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/dotfiles-guardian-pins-20261124/repo/.worktrees/DOT-245-guardian-traffic-pins",
+      "head": "4f2734be418d5f2f7849edbe0cac125d78361fab",
+      "files": 383,
+      "manifest": "sources/2def46ea2200/manifest.json"
+    },
+    {
+      "id": "413e597babf0",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/moshi-secure-20261203/dotfiles/.worktrees/moshi-workspace-review",
+      "head": "ca9e39ff302465142e7e2dec5ed14169e1fac43c",
+      "files": 382,
+      "manifest": "sources/413e597babf0/manifest.json"
+    },
+    {
+      "id": "854c9db0e8a1",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/files-native-record-release-20261120/.worktrees/files-native-record-release-20261120",
+      "head": "afe201fa87a2e5bd51ed601c73f74ff64fe70f90",
+      "files": 369,
+      "manifest": "sources/854c9db0e8a1/manifest.json"
+    },
+    {
+      "id": "8b663716640e",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/moshi-secure-20261203/dotfiles/.worktrees/mosh-tailnet-native",
+      "head": "ca9e39ff302465142e7e2dec5ed14169e1fac43c",
+      "files": 414,
+      "manifest": "sources/8b663716640e/manifest.json"
+    },
+    {
+      "id": "abe592ddd811",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-fix5",
+      "head": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+      "files": 384,
+      "manifest": "sources/abe592ddd811/manifest.json"
+    },
+    {
+      "id": "b2117224808a",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-paired-lifecycle-r4-20261127",
+      "head": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+      "files": 388,
+      "manifest": "sources/b2117224808a/manifest.json"
+    },
+    {
+      "id": "b2f95470cfa0",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-fix5-current",
+      "head": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+      "files": 379,
+      "manifest": "sources/b2f95470cfa0/manifest.json"
+    },
+    {
+      "id": "e16a1298ee78",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-stop-recovery",
+      "head": "7fdd7ac48e7c6d5b22c6ef5219ee7cde8c498afa",
+      "files": 396,
+      "manifest": "sources/e16a1298ee78/manifest.json"
+    },
+    {
+      "id": "e4df31d1e38c",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-stop-release",
+      "head": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+      "files": 373,
+      "manifest": "sources/e4df31d1e38c/manifest.json"
+    },
+    {
+      "id": "f2fccdcc72d7",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/service-failover-subscriptions-20261123/.worktrees/subscriptions",
+      "head": "1065c8f69556a4ca6904cf91b505b7673fae7017",
+      "files": 385,
+      "manifest": "sources/f2fccdcc72d7/manifest.json"
+    },
+    {
+      "id": "fb369e104db7",
+      "original_path": "/run/media/ultra/backups/home-ultra/work/guardian-reliability-20261127/service-failover/files-checkout/.worktrees/guardian-fix4",
+      "head": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+      "files": 391,
+      "manifest": "sources/fb369e104db7/manifest.json"
+    }
+  ],
+  "required_source_refs": {
+    "refs/wip/ubuntu-backup-20261205/head/1e29148e7e7e": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+    "refs/wip/ubuntu-backup-20261205/head/2be4ba4aed37": "2dbbbafee4e9458ba9691fa1abe4875e106f5f4a",
+    "refs/wip/ubuntu-backup-20261205/head/2d848628de5a": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+    "refs/wip/ubuntu-backup-20261205/head/2def46ea2200": "4f2734be418d5f2f7849edbe0cac125d78361fab",
+    "refs/wip/ubuntu-backup-20261205/head/413e597babf0": "ca9e39ff302465142e7e2dec5ed14169e1fac43c",
+    "refs/wip/ubuntu-backup-20261205/head/854c9db0e8a1": "afe201fa87a2e5bd51ed601c73f74ff64fe70f90",
+    "refs/wip/ubuntu-backup-20261205/head/8b663716640e": "ca9e39ff302465142e7e2dec5ed14169e1fac43c",
+    "refs/wip/ubuntu-backup-20261205/head/abe592ddd811": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+    "refs/wip/ubuntu-backup-20261205/head/b2117224808a": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+    "refs/wip/ubuntu-backup-20261205/head/b2f95470cfa0": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+    "refs/wip/ubuntu-backup-20261205/head/e16a1298ee78": "7fdd7ac48e7c6d5b22c6ef5219ee7cde8c498afa",
+    "refs/wip/ubuntu-backup-20261205/head/e4df31d1e38c": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+    "refs/wip/ubuntu-backup-20261205/head/f2fccdcc72d7": "1065c8f69556a4ca6904cf91b505b7673fae7017",
+    "refs/wip/ubuntu-backup-20261205/head/fb369e104db7": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+    "refs/wip/ubuntu-backup-20261205/index/1e29148e7e7e": "6eb6db6b539e6258b0ad16deb3f4436f19565820",
+    "refs/wip/ubuntu-backup-20261205/index/2be4ba4aed37": "91178cc95ae1d9b7def38dfed8bbe72ec8d5e611",
+    "refs/wip/ubuntu-backup-20261205/index/2d848628de5a": "ba28baf9473fe2b9a1aeca02b7cfbfc9927f7cd3",
+    "refs/wip/ubuntu-backup-20261205/index/2def46ea2200": "c24aaaa25c0f9f7fd11f37d36b906b52b9ac7a67",
+    "refs/wip/ubuntu-backup-20261205/index/413e597babf0": "a8f4ab6876db4d9bd43bdb003fdae47f76450472",
+    "refs/wip/ubuntu-backup-20261205/index/854c9db0e8a1": "c92666d3cc6a567fbf61a07dfb74a0ed632ece14",
+    "refs/wip/ubuntu-backup-20261205/index/8b663716640e": "ed56b80cdfdfdb3a311301c728a8fa22673a8238",
+    "refs/wip/ubuntu-backup-20261205/index/abe592ddd811": "50985080dcb58a17c45251f07f4f8a3bba216eeb",
+    "refs/wip/ubuntu-backup-20261205/index/b2117224808a": "e536dc5a8199f25422ea50a12ce869ba609792c6",
+    "refs/wip/ubuntu-backup-20261205/index/b2f95470cfa0": "40800d304ba7dd5bbf1eb515737043138a9055c2",
+    "refs/wip/ubuntu-backup-20261205/index/e16a1298ee78": "f8cae3d7b53766be865a3cb4d313bdc1a014a396",
+    "refs/wip/ubuntu-backup-20261205/index/e4df31d1e38c": "a0d4da1db8dc40bbeda5ca00b7da2a2b5f2221cc",
+    "refs/wip/ubuntu-backup-20261205/index/f2fccdcc72d7": "d1f5677688fa7a20a04030b12e9a41e9559783ea",
+    "refs/wip/ubuntu-backup-20261205/index/fb369e104db7": "35d7183432b13858b5bb05cdd596a32fe22d0fce",
+    "refs/wip/ubuntu-backup-20261205/state/0c9ed74a64511be4c7c2af4e932cc9920f10bfa6": "0c9ed74a64511be4c7c2af4e932cc9920f10bfa6",
+    "refs/wip/ubuntu-backup-20261205/state/1065c8f69556a4ca6904cf91b505b7673fae7017": "1065c8f69556a4ca6904cf91b505b7673fae7017",
+    "refs/wip/ubuntu-backup-20261205/state/1d21ab2d57aed54c436f8cca60cc89bd03efc8af": "1d21ab2d57aed54c436f8cca60cc89bd03efc8af",
+    "refs/wip/ubuntu-backup-20261205/state/246cbf592676432d1305dc5b45f94bb058c71e33": "246cbf592676432d1305dc5b45f94bb058c71e33",
+    "refs/wip/ubuntu-backup-20261205/state/2dbbbafee4e9458ba9691fa1abe4875e106f5f4a": "2dbbbafee4e9458ba9691fa1abe4875e106f5f4a",
+    "refs/wip/ubuntu-backup-20261205/state/4f2734be418d5f2f7849edbe0cac125d78361fab": "4f2734be418d5f2f7849edbe0cac125d78361fab",
+    "refs/wip/ubuntu-backup-20261205/state/5bd1efc1105d53ff3416b1cb571d3ea98a8797a6": "5bd1efc1105d53ff3416b1cb571d3ea98a8797a6",
+    "refs/wip/ubuntu-backup-20261205/state/7174f393368930c3d098ab9a24e9f4624a9440b5": "7174f393368930c3d098ab9a24e9f4624a9440b5",
+    "refs/wip/ubuntu-backup-20261205/state/7fdd7ac48e7c6d5b22c6ef5219ee7cde8c498afa": "7fdd7ac48e7c6d5b22c6ef5219ee7cde8c498afa",
+    "refs/wip/ubuntu-backup-20261205/state/afe201fa87a2e5bd51ed601c73f74ff64fe70f90": "afe201fa87a2e5bd51ed601c73f74ff64fe70f90",
+    "refs/wip/ubuntu-backup-20261205/state/ca9e39ff302465142e7e2dec5ed14169e1fac43c": "ca9e39ff302465142e7e2dec5ed14169e1fac43c",
+    "refs/wip/ubuntu-backup-20261205/state/d7b210ac976af8fb8be2aa3dd2b45a0eb8756db5": "d7b210ac976af8fb8be2aa3dd2b45a0eb8756db5"
+  },
+  "collection_script_sha256": "772de66c0c123bb4aa4812baea24a670a3368a1ead12c8ed0c4ea1ec25213bbe"
+}
