@@ -5,7 +5,6 @@
 # chats), asks through the existing `tg-ctl ask`, and acts only on a verified owner approval.
 [Unit]
 Description=pm ChatGPT approval worker (owner-approved continuations and controls)
-Documentation=https://git.hyperide.ai/ultrabricks/pm-cli
 
 [Service]
 Type=simple

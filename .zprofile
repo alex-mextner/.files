@@ -45,7 +45,7 @@ zmodload -i zsh/complist
 # prompt
 #
 
-# An installed oh-my-posh owns the prompt (ubuntu-pc); the spaceship/PS1 setup is for machines without it.
+# An installed oh-my-posh owns the prompt (workstation); the spaceship/PS1 setup is for machines without it.
 typeset -i _files_has_omp=$+commands[oh-my-posh]
 if (( ! _files_has_omp )); then
   #setopt PROMPT_SUBST

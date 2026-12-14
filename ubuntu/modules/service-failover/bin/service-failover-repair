@@ -497,7 +497,7 @@ $fence
 4. Look for an existing ticket about this unit first (\`task list\` in the repository that owns it); comment on it
    instead of opening a second one. Otherwise file one with \`task new\` (what failed, root cause, fix, evidence).
    The ticket body must not contain local paths or secrets. Never print a token or password.
-5. If the fix needs root (no sudo is available to you, especially on odroidn2), do not try to get it: write the
+5. If the fix needs root (no sudo is available to you, especially on home-server), do not try to get it: write the
    exact command for the owner into the ticket and send one report with \`tg --tag report\`. Say what is still down.
 6. Write your result (cause, fix, verification, ticket number) to this handoff file before you exit:
    $handoff

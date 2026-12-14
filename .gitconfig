@@ -5,7 +5,7 @@
 
 [user]
   name = Alex Ultra
-  email = invntrm@icloud.com
+  email = alex-mextner@users.noreply.github.com
 	signingkey = D8432C6E26F51925
 [core]
 	editor = "code --wait --new-window "

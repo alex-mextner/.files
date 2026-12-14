@@ -12,7 +12,7 @@ reason = "written and enabled by the engine module autoheal"
 [[coverage]]
 match = ["unit:passwords-appd.service"]
 class = "tracked"
-reason = "written and enabled by the engine module passwords-app (its PC drop-in 90-pc.conf is in machines/ubuntu-pc/files)"
+reason = "written and enabled by the engine module passwords-app (its PC drop-in 90-pc.conf is in machines/workstation/files)"
 
 [[coverage]]
 match = [
@@ -21,13 +21,13 @@ match = [
   "unit:xyz.iinuwa.credentialsd.Credentials.service", "unit:xyz.iinuwa.credentialsd.UiControl.service",
 ]
 class = "tracked"
-reason = "written by `passkey-qr install` (engine module firefox-passkey-qr, enabled in machines/ubuntu-pc): the self-heal timer, prefs watcher and request watcher, the HA Bluetooth bridge, and the self-heal drop-ins of the credentialsd services"
+reason = "written by `passkey-qr install` (engine module firefox-passkey-qr, enabled in machines/workstation): the self-heal timer, prefs watcher and request watcher, the HA Bluetooth bridge, and the self-heal drop-ins of the credentialsd services"
 
 # rig (profile.toml [modules.rig], `rig apply commit` from rig/config.yaml) writes these.
 [[coverage]]
 match = ["unit:ai.hyperide.sysmon.service"]
 class = "tracked"
-reason = "rig-managed (rig/config.yaml `sysmon:`, header of the unit file); the PC's python path override is machines/ubuntu-pc/files/.config/systemd/user/ai.hyperide.sysmon.service.d/90-pc.conf"
+reason = "rig-managed (rig/config.yaml `sysmon:`, header of the unit file); the PC's python path override is machines/workstation/files/.config/systemd/user/ai.hyperide.sysmon.service.d/90-pc.conf"
 
 [[coverage]]
 match = ["unit:ai.hyperide.model-freshness.service", "unit:ai.hyperide.model-freshness.timer"]

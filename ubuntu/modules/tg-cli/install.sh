@@ -22,7 +22,7 @@
 #   8. every running `tg-ctl run` is the unit's MainPID (no detached stray: two pollers = Telegram 409)
 #
 # Options ([modules.tg-cli] of profile.toml / machine.toml, JSON in UBUNTU_TWEAK_MODULE_CONFIG):
-#   repo   git URL of tg-cli   (default https://git.hyperide.ai/ultrabricks/tg-cli.git)
+#   repo   git URL of tg-cli   (default: the tg-cli repository, see `repo_url` below)
 #   dir    where the checkout lives (default ~/.local/share/tg-cli)
 set -euo pipefail
 
@@ -55,7 +55,7 @@ problems += [f"{key} must be a string" for key in ("repo", "dir") if key in tabl
 print("; ".join(problems))')
 [ -z "$bad" ] || { echo "[modules.tg-cli] $bad" >&2; exit 1; }
 
-repo_url=$(opt repo "https://git.hyperide.ai/ultrabricks/tg-cli.git")
+repo_url=$(opt repo "https://git.hyperide.ai/ultrabricks/tg-cli.git")  # topology-ok: package source
 dir=$(opt dir "$HOME/.local/share/tg-cli")
 case "$dir" in \~/*) dir="$HOME/${dir#\~/}" ;; esac
 case "$dir" in /*) ;; *) echo "[modules.tg-cli] dir must be absolute or start with ~/: $dir" >&2; exit 1 ;; esac

@@ -1,4 +1,4 @@
-"""ubuntu-pc finish step `build-server-cleanup`: two scratch directories on the Hetzner build server, removed on request."""
+"""workstation finish step `build-server-cleanup`: two scratch directories on the Hetzner build server, removed on request."""
 import os
 import pathlib
 import re
@@ -10,9 +10,9 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROFILE = ROOT / "ubuntu"
-SCRIPT = PROFILE / "machines/ubuntu-pc/scripts/build-server-cleanup"
-MACHINE = PROFILE / "machines/ubuntu-pc/machine.toml"
-HOST = "ultra@65.21.40.51"
+SCRIPT = PROFILE / "machines/workstation/scripts/build-server-cleanup"
+MACHINE = PROFILE / "machines/workstation/machine.toml"
+HOST = "ultra@203.0.113.10"
 SSH_OPTIONS = "-n -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
 DIRS = ["/home/ultra/projects/rig-ctmux-20261023", "/home/ultra/projects/ubuntu-sync-ctmux-20261022"]
 
@@ -21,14 +21,14 @@ DIRS = ["/home/ultra/projects/rig-ctmux-20261023", "/home/ultra/projects/ubuntu-
 # logged. Without -n it reads (and loses) its standard input, as real ssh does.
 FAKE_SSH = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_REMOTE/calls"
-if [ -n "$FAKE_SSH_FAIL" ]; then echo "ssh: connect to host 65.21.40.51 port 22: $FAKE_SSH_FAIL" >&2; exit 255; fi
+if [ -n "$FAKE_SSH_FAIL" ]; then echo "ssh: connect to host 203.0.113.10 port 22: $FAKE_SSH_FAIL" >&2; exit 255; fi
 no_stdin=0
 while [ "${1#-}" != "$1" ]; do
   case "$1" in -n) no_stdin=1; shift ;; -o) shift 2 ;; *) shift ;; esac
 done
 [ "$no_stdin" = 1 ] || cat > /dev/null
 host=$1; shift
-[ "$host" = "ultra@65.21.40.51" ] || { echo "unexpected host $host" >&2; exit 254; }
+[ "$host" = "ultra@203.0.113.10" ] || { echo "unexpected host $host" >&2; exit 254; }
 case "$1" in
   true) exit 0 ;;
   test)  # test ! -e PATH
@@ -65,6 +65,7 @@ class Remote:
             "HOME": str(self.home),
             "FAKE_REMOTE": str(self.state),
             "UBUNTU_TWEAK_LANG": lang,
+            "BUILD_SERVER_TARGET": HOST,
             **env,
         }
         return subprocess.run([str(SCRIPT), *args], env=full, input=stdin, capture_output=True, text=True, timeout=30, check=False)
@@ -85,6 +86,13 @@ class Remote:
 @pytest.fixture()
 def remote(tmp_path):
     return Remote(tmp_path)
+
+
+def test_without_a_configured_server_the_script_stops_and_says_how_to_set_it(remote):
+    done = remote.run("check", BUILD_SERVER_TARGET="")
+    assert done.returncode == 1
+    assert "BUILD_SERVER_TARGET" in done.stderr
+    assert remote.calls() == []
 
 
 def test_script_is_executable_posix_sh():
@@ -126,7 +134,7 @@ def test_an_unreachable_server_is_pending_with_the_reason_never_done(remote):
     done = remote.run("check", FAKE_SSH_FAIL="Connection timed out")
     assert done.returncode == 1
     assert "Connection timed out" in done.stdout + done.stderr
-    assert "65.21.40.51" in done.stdout + done.stderr
+    assert "203.0.113.10" in done.stdout + done.stderr
     assert len(remote.calls()) == 1, "one timeout, not one per directory"
 
 

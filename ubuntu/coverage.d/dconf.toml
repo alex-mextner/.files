@@ -1,4 +1,4 @@
-# dconf findings of the ubuntu-pc scan that need a profile-level reason (rules of the engine and the dconf adapter
+# dconf findings of the workstation scan that need a profile-level reason (rules of the engine and the dconf adapter
 # already cover the volatile and per-app keys: window geometry, app-grid folders, notification app ids, Ptyxis uuids,
 # prompt-check and the other timestamps, mru-sources). Everything the user set on purpose is a key in settings/*.ini.
 

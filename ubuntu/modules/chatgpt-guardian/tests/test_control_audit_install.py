@@ -366,7 +366,7 @@ def test_the_audit_timers_need_a_pinned_pm(home, fake_bin):
 
 def test_the_pc_pins_a_pm_that_merges_single_account_audits():
     import tomllib
-    machine = tomllib.loads((MODULE.parents[1] / "machines/ubuntu-pc/machine.toml").read_text(encoding="utf-8"))["modules"]["chatgpt-guardian"]
+    machine = tomllib.loads((MODULE.parents[1] / "machines/workstation/machine.toml").read_text(encoding="utf-8"))["modules"]["chatgpt-guardian"]
     assert machine["audit_timers"] is True and machine["pm_package"].rsplit("/", 1)[1] != "snapshot-06311d82b263a7bf45e317e643e0611bdf0267c4"
 
 

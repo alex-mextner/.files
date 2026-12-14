@@ -1,4 +1,4 @@
-# Reverse SSH link for tg-ctl: the clvm build box's 127.0.0.1:18766 -> this workstation's sshd (127.0.0.1:22).
+# Reverse SSH link for tg-ctl: the build box's 127.0.0.1:18766 -> this workstation's sshd (127.0.0.1:22).
 # Loopback-only bind on the box. The box authenticates back here with its dedicated key (~/.ssh/tg-ctl-ubuntu),
 # whose authorized_keys line on this workstation is forced-command restricted (comment tg-ctl-clvm-20261028).
 # Independent of clvm-auth-broker-tunnel.service (port 18765); do not merge them. Linked into ~/.config/systemd/user
@@ -30,16 +30,18 @@
 # BOX_PORT and RECORD are written once here; systemd substitutes ${NAME} in the command lines (inside the quoted
 # remote scripts too) and needs every other literal $ written as $$.
 [Unit]
-Description=Reverse SSH link for tg-ctl: clvm 127.0.0.1:18766 -> Ubuntu sshd
+Description=Reverse SSH link for tg-ctl: the build box 127.0.0.1:18766 -> Ubuntu sshd
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
+# BOX_TARGET (user@host of the build box) comes from the untracked ~/.config/dotfiles-local/build-box.env.
+EnvironmentFile=%h/.config/dotfiles-local/build-box.env
 Environment=BOX_PORT=18766
 Environment=RECORD=.local/state/tg-ctl-clvm-reverse-ssh.%H.pids
-ExecStartPre=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none ultra@65.21.40.51 'f=~/${RECORD}; k=0; if [ -r "$$f" ]; then { read -r b; read -r p s; } <"$$f"; if [ "$$b" = "$$(cat /proc/sys/kernel/random/boot_id)" ]; then case "$$p" in ""|*[!0-9]*) ;; *) [ -n "$$s" ] && [ "$$(cut -d" " -f22 "/proc/$$p/stat" 2>/dev/null)" = "$$s" ] && kill "$$p" 2>/dev/null && { k=1; echo "terminated recorded stale tunnel process $$p"; };; esac; fi; fi; if [ "$$k" = 1 ]; then for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn "sport = :${BOX_PORT}" | grep -q . || break; sleep 0.5; done; fi; if ss -Hltn "sport = :${BOX_PORT}" | grep -q .; then if [ "$$k" = 1 ]; then echo "127.0.0.1:${BOX_PORT} on the box is still in use 5 s after terminating the recorded session" >&2; exit 0; fi; echo "127.0.0.1:${BOX_PORT} on the box is held by a session this unit never recorded" >&2; fi; rm -f "$$f"; exit 0'
-ExecStart=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o ControlMaster=no -o ControlPath=none -R 127.0.0.1:${BOX_PORT}:127.0.0.1:22 ultra@65.21.40.51 '[ "$$PPID" -gt 1 ] || exit 0; mkdir -p ~/.local/state; { cat /proc/sys/kernel/random/boot_id; echo $$PPID $$(cut -d" " -f22 /proc/$$PPID/stat); } >~/${RECORD}; exec tail --pid=$$PPID -f /dev/null'
+ExecStartPre=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none ${BOX_TARGET} 'f=~/${RECORD}; k=0; if [ -r "$$f" ]; then { read -r b; read -r p s; } <"$$f"; if [ "$$b" = "$$(cat /proc/sys/kernel/random/boot_id)" ]; then case "$$p" in ""|*[!0-9]*) ;; *) [ -n "$$s" ] && [ "$$(cut -d" " -f22 "/proc/$$p/stat" 2>/dev/null)" = "$$s" ] && kill "$$p" 2>/dev/null && { k=1; echo "terminated recorded stale tunnel process $$p"; };; esac; fi; fi; if [ "$$k" = 1 ]; then for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn "sport = :${BOX_PORT}" | grep -q . || break; sleep 0.5; done; fi; if ss -Hltn "sport = :${BOX_PORT}" | grep -q .; then if [ "$$k" = 1 ]; then echo "127.0.0.1:${BOX_PORT} on the box is still in use 5 s after terminating the recorded session" >&2; exit 0; fi; echo "127.0.0.1:${BOX_PORT} on the box is held by a session this unit never recorded" >&2; fi; rm -f "$$f"; exit 0'
+ExecStart=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o ControlMaster=no -o ControlPath=none -R 127.0.0.1:${BOX_PORT}:127.0.0.1:22 ${BOX_TARGET} '[ "$$PPID" -gt 1 ] || exit 0; mkdir -p ~/.local/state; { cat /proc/sys/kernel/random/boot_id; echo $$PPID $$(cut -d" " -f22 /proc/$$PPID/stat); } >~/${RECORD}; exec tail --pid=$$PPID -f /dev/null'
 Restart=always
 RestartSec=15
 

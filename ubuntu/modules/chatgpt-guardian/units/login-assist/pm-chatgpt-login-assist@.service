@@ -5,7 +5,6 @@
 # Telegram message per cooldown), waits for the login (up to the wait limit; the service stays running, so the timer starts no second copy) and restarts the units.
 [Unit]
 Description=pm ChatGPT login helper for %i (window, notice and resume for a signed-out Guardian account)
-Documentation=https://git.hyperide.ai/ultrabricks/pm-cli
 
 [Service]
 Type=oneshot

@@ -1,4 +1,4 @@
-# Reverse tunnel: the clvm build box's 127.0.0.1:18765 -> this workstation's omp
+# Reverse tunnel: the build box's 127.0.0.1:18765 -> this workstation's omp
 # auth-broker (omp-auth-broker.service). The box's omp has auth.broker.url pointed at
 # it, so review seats on the box use this workstation's omp accounts without copying
 # OAuth refresh tokens (copied refresh tokens rotate and log one side out).
@@ -28,13 +28,15 @@
 # local ssh-agent or X11 to every process of this user on the box.
 # systemd needs every literal $ written as $$, so the remote shell's $$ appears here as $$$$.
 [Unit]
-Description=Reverse SSH tunnel for the omp auth-broker to the clvm build box
+Description=Reverse SSH tunnel for the omp auth-broker to the build box
 After=network-online.target omp-auth-broker.service
 Wants=omp-auth-broker.service
 
 [Service]
-ExecStartPre=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none ultra@65.21.40.51 'f=~/.local/state/clvm-auth-broker-tunnel.%H.pids; k=0; if [ -r "$$f" ]; then read -r b <"$$f"; if [ "$$b" = "$$(cat /proc/sys/kernel/random/boot_id)" ]; then while read -r p s; do case "$$p" in ""|*[!0-9]*) continue;; esac; [ -n "$$s" ] && [ "$$(cut -d" " -f22 "/proc/$$p/stat" 2>/dev/null)" = "$$s" ] && kill "$$p" 2>/dev/null && { k=1; echo "terminated recorded stale tunnel process $$p"; }; done <"$$f"; fi; fi; if [ "$$k" = 1 ]; then for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn "sport = :18765" | grep -q . || break; sleep 0.5; done; fi; if ss -Hltn "sport = :18765" | grep -q .; then if [ "$$k" = 1 ]; then echo "127.0.0.1:18765 on the box is still in use 5 s after terminating the recorded session" >&2; exit 0; fi; echo "127.0.0.1:18765 on the box is held by a session this unit never recorded" >&2; fi; rm -f "$$f"; exit 0'
-ExecStart=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o ControlMaster=no -o ControlPath=none -R 127.0.0.1:18765:127.0.0.1:18765 ultra@65.21.40.51 '[ "$$PPID" -gt 1 ] || exit 0; mkdir -p ~/.local/state; { cat /proc/sys/kernel/random/boot_id; echo $$PPID $$(cut -d" " -f22 /proc/$$PPID/stat); echo $$$$ $$(cut -d" " -f22 /proc/$$$$/stat); } >~/.local/state/clvm-auth-broker-tunnel.%H.pids; exec tail --pid=$$PPID -f /dev/null'
+# BOX_TARGET (user@host of the build box) comes from the untracked ~/.config/dotfiles-local/build-box.env.
+EnvironmentFile=%h/.config/dotfiles-local/build-box.env
+ExecStartPre=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none ${BOX_TARGET} 'f=~/.local/state/clvm-auth-broker-tunnel.%H.pids; k=0; if [ -r "$$f" ]; then read -r b <"$$f"; if [ "$$b" = "$$(cat /proc/sys/kernel/random/boot_id)" ]; then while read -r p s; do case "$$p" in ""|*[!0-9]*) continue;; esac; [ -n "$$s" ] && [ "$$(cut -d" " -f22 "/proc/$$p/stat" 2>/dev/null)" = "$$s" ] && kill "$$p" 2>/dev/null && { k=1; echo "terminated recorded stale tunnel process $$p"; }; done <"$$f"; fi; fi; if [ "$$k" = 1 ]; then for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn "sport = :18765" | grep -q . || break; sleep 0.5; done; fi; if ss -Hltn "sport = :18765" | grep -q .; then if [ "$$k" = 1 ]; then echo "127.0.0.1:18765 on the box is still in use 5 s after terminating the recorded session" >&2; exit 0; fi; echo "127.0.0.1:18765 on the box is held by a session this unit never recorded" >&2; fi; rm -f "$$f"; exit 0'
+ExecStart=/usr/bin/ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o ControlMaster=no -o ControlPath=none -R 127.0.0.1:18765:127.0.0.1:18765 ${BOX_TARGET} '[ "$$PPID" -gt 1 ] || exit 0; mkdir -p ~/.local/state; { cat /proc/sys/kernel/random/boot_id; echo $$PPID $$(cut -d" " -f22 /proc/$$PPID/stat); echo $$$$ $$(cut -d" " -f22 /proc/$$$$/stat); } >~/.local/state/clvm-auth-broker-tunnel.%H.pids; exec tail --pid=$$PPID -f /dev/null'
 Restart=always
 RestartSec=15
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=Stream the home server kernel log, warnings and health metrics to a local log directory
+
+[Service]
+# HOME_SERVER_LOG_HOST (user@host) and the optional HOME_SERVER_LOG_DIR / HOME_SERVER_METRICS_LOG are set in the untracked
+# ~/.config/dotfiles-local/home-server-remote-log.env.
+EnvironmentFile=%h/.config/dotfiles-local/home-server-remote-log.env
+ExecStart=%h/.local/bin/home-server-remote-log
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

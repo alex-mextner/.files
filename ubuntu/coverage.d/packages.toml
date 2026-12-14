@@ -15,7 +15,7 @@ reason = "the vendor's keyring package, pulled in with tailscale; the repository
 [[coverage]]
 match = ["uv:sendspin"]
 class = "tracked"
-reason = "installed by the sendspin-player module's `sendspin-tool` post (`uv tool install sendspin`), enabled in machines/ubuntu-pc"
+reason = "installed by the sendspin-player module's `sendspin-tool` post (`uv tool install sendspin`), enabled in machines/workstation"
 
 [[coverage]]
 match = ["uv:hyper-rig"]

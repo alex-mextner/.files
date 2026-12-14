@@ -40,13 +40,13 @@
 #      audit --workspace <account>` every 4 h (home at :10, glide.vc at :40), niced and CPU-capped, started only when ./audit-gate says the
 #      account's sender and browser run and no 429 cooldown, global stop or quota latch is live; the timers are enabled
 #  11. login_assist (option, opt-in): pm-chatgpt-login-assist@.service/.timer (the templates `pm chatgpt unit` ships, from units/login-assist) and the
-#      instance timers pm-chatgpt-login-assist@home and pm-chatgpt-login-assist@glide.vc, enabled: every 2 min `pm chatgpt login-assist --account X`
+#      instance timers pm-chatgpt-login-assist@home and pm-chatgpt-login-assist@glide.vc, enabled: every 2 min `pm chatgpt login-assist --account X` # topology-ok: unit instance name
 #      asks whether the account's guardian browser is signed out of ChatGPT; if so it stops that account's guardian units (no restart loop), opens
 #      its profile in a window, notifies the owner (desktop notification + Telegram, once per cooldown), waits for the login, says 'login accepted'
 #      and starts the units again. Nothing happens for a signed-in account. Needs pm >= 0.13.1 (see pm_package)
 #
 # Options ([modules.chatgpt-guardian] of profile.toml / machine.toml, JSON in UBUNTU_TWEAK_MODULE_CONFIG):
-#   repo        git URL of agent-tools   (default https://git.hyperide.ai/ultrabricks/agent-tools.git)
+#   repo        git URL of agent-tools   (default: the agent-tools repository, see `known` below)
 #   dir         where its checkout lives (default ~/xp/agent-tools)
 #   package     the package directory    (default <dir>/lib/agenttools_chatgpt)
 #   pm_package  absolute path of a hyper-pm (pm CLI) source tree, e.g. a `git archive` of a committed pm-cli SHA under
@@ -108,7 +108,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 options=$(python3 -B - <<'PY'
 import json, os, re, shlex, sys
 
-known = {"repo": "https://git.hyperide.ai/ultrabricks/agent-tools.git", "dir": "~/xp/agent-tools", "package": "", "pm_package": "",
+known = {"repo": "https://git.hyperide.ai/ultrabricks/agent-tools.git", "dir": "~/xp/agent-tools", "package": "", "pm_package": "",  # topology-ok: package source
          "chrome": "/usr/bin/google-chrome", "home_port": 9226, "glide_port": 9223, "xvfb": "",
          "chats_home": [], "chats_glide": [], "glide_email_domain": "glide.vc", "home_email_domain": "",
          "home_memory_high": "3G", "home_memory_max": "4G", "home_private_display": False, "control_pass_dir": "", "audit_timers": False, "login_assist": False}
@@ -509,7 +509,7 @@ hold_profile() { # hold_profile WS: take the shared lock for the probe + start o
 }
 release_profile() { if [ -n "${lock_fd:-}" ]; then exec {lock_fd}>&-; lock_fd=; fi; }
 login_assist_names=(pm-chatgpt-login-assist@.service pm-chatgpt-login-assist@.timer)
-login_assist_instances=(pm-chatgpt-login-assist@home pm-chatgpt-login-assist@glide.vc)
+login_assist_instances=(pm-chatgpt-login-assist@home pm-chatgpt-login-assist@glide.vc)  # topology-ok: unit instance name
 login_assist_text() { render "$here/units/login-assist/$1"; }
 login_assist_ok() {
   local n

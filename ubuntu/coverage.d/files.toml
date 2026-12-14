@@ -54,7 +54,7 @@ match = [
   "file:~/.local/share/ha-ble-vhci",
 ]
 class = "tracked"
-reason = "created by the firefox-passkey-qr installer (engine module, enabled in machines/ubuntu-pc): the ha-ble-vhci venv and its env/token files, the token is read from the Secret Service (application ubuntu-tweaks, purpose ha-token) at install time"
+reason = "created by the firefox-passkey-qr installer (engine module, enabled in machines/workstation): the ha-ble-vhci venv and its env/token files, the token is read from the Secret Service (application ubuntu-tweaks, purpose ha-token) at install time"
 
 # engine module: gsconnect
 [[coverage]]
@@ -63,7 +63,7 @@ match = [
   "file:~/.local/share/nemo-python",
 ]
 class = "tracked"
-reason = "the GSConnect file-manager extensions (nautilus-gsconnect.py, nemo-gsconnect.py) are links created by the gsconnect module (machines/ubuntu-pc enables it)"
+reason = "the GSConnect file-manager extensions (nautilus-gsconnect.py, nemo-gsconnect.py) are links created by the gsconnect module (machines/workstation enables it)"
 
 [[coverage]]
 match = ["file:~/.bash_logout"]
@@ -121,7 +121,7 @@ reason = "application runtime state: Desktop Commander MCP state, Copilot CLI lo
 match = [
   "file:~/.config/jgit",
   "file:~/.config/passwords-app",
-  "file:~/.config/sendspin-ubuntu-pc",
+  "file:~/.config/sendspin-*",
 ]
 class = "excluded"
 reason = "machine-bound identity written by the program itself: JGit's filesystem timestamp probe keyed by the disk device, the passwords-app device id and serial, the sendspin player identity and Music Assistant pairing store (re-pair the player in Music Assistant)"

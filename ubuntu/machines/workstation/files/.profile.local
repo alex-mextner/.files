@@ -1,0 +1,3 @@
+# ~/.profile.local of the machine workstation: sourced by the dotfiles ~/.profile (linked here by ubuntu-tweak). # topology-ok: dotfile name
+# Forgejo fallback host for the `fj` CLI on this PC (what the migrated ~/.profile carried as its tail): FJ_FALLBACK_HOST is set in the untracked file below.
+[ -f "$HOME/.config/dotfiles-local/env.sh" ] && . "$HOME/.config/dotfiles-local/env.sh"  # untracked: FJ_FALLBACK_HOST (the Forgejo host URL)

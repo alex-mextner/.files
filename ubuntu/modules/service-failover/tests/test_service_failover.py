@@ -515,11 +515,11 @@ class RepairTest(Base):
         self.assertEqual(len(self.launches()), 1)
         vendor = FAILED_STATE.replace("/home/u/.config/systemd/user/foo.service", "/lib/systemd/system/vendor.service")
         self.set_state(vendor)
-        self.repair("odroidn2:system:vendor.service")
+        self.repair("home-server:system:vendor.service")
         self.assertEqual(len(self.launches()), 2)
         self.assertIn("vendor unit", (self.stub / "brief-sent").read_text())
         self.set_state(vendor)
-        self.assertIn("already launched", self.repair("odroidn2:system:vendor.service").stdout)
+        self.assertIn("already launched", self.repair("home-server:system:vendor.service").stdout)
         self.assertEqual(len(self.launches()), 2)
 
     def test_escaped_unit_names_are_accepted(self):
@@ -557,13 +557,13 @@ class RepairTest(Base):
         self.set_state(FAILED_STATE.replace("/home/u/.config/systemd/user/foo.service", "/etc/systemd/system/foo.service").replace("Result=exit-code", "Result=start-limit-hit"))
         (self.stub / "restart-refused").write_text("")
         (self.stub / "reset-refused").write_text("")
-        result = self.repair("odroidn2:system:foo.service")
+        result = self.repair("home-server:system:foo.service")
         self.assertEqual(result.returncode, 0, result.stderr)
-        ssh = [c for c in self.calls() if c.startswith("ssh odroidn2")]
+        ssh = [c for c in self.calls() if c.startswith("ssh home-server")]
         self.assertTrue(ssh and not any("sudo" in c for c in ssh))
         self.assertTrue(any("systemctl --no-ask-password restart --no-block foo.service" in c for c in ssh))
         brief = (self.stub / "brief-sent").read_text()
-        for needle in ("Host: odroidn2", "Scope: system units", "ssh odroidn2", "reset-failed: refused", "restart: refused", "(permission refused)"):
+        for needle in ("Host: home-server", "Scope: system units", "ssh home-server", "reset-failed: refused", "restart: refused", "(permission refused)"):
             self.assertIn(needle, brief)
         self.assertEqual(len(self.launches()), 1)
 
@@ -574,7 +574,7 @@ class RepairTest(Base):
             self.assertEqual(self.repair(bad).returncode, 2, bad)
         self.assertEqual(self.launches(), [])
         self.assertEqual(self.repair("h:bogus:foo.service").stdout.count("local/user/h:bogus:foo.service"), 1)  # a local unit with colons
-        self.assertEqual(self.repair("odroidn2:system:foo.service").stdout.count("odroidn2/system/foo.service"), 1)  # a remote one
+        self.assertEqual(self.repair("home-server:system:foo.service").stdout.count("home-server/system/foo.service"), 1)  # a remote one
 
     def test_a_unit_name_with_colons_is_repaired(self):
         self.set_state()
@@ -743,22 +743,22 @@ class RepairTest(Base):
         (self.stub / "show-fails-after-restart").write_text("")
         (self.stub / "journal-hangs").write_text("")   # the host does not answer: its journal must not be waited for either
         started = time.monotonic()
-        result = self.repair("odroidn2:system:foo.service", SERVICE_FAILOVER_PROBE_S="1")
+        result = self.repair("home-server:system:foo.service", SERVICE_FAILOVER_PROBE_S="1")
         self.assertLess(time.monotonic() - started, 5, result.stdout)
         notes = self.notifications()
         self.assertEqual(len(notes), 1, notes)
-        self.assertIn("Service down: odroidn2 foo.service", notes[0])
+        self.assertIn("Service down: home-server foo.service", notes[0])
         self.assertIn("did not answer", notes[0])
-        self.assertTrue(self.recheck_marker("odroidn2:system:foo.service").exists())
+        self.assertTrue(self.recheck_marker("home-server:system:foo.service").exists())
         self.assertEqual(self.launches(), [])
         # the host answers again: the notice above must not take the place of the message that says what became of the unit
         (self.stub / "show-fails").unlink()
-        self.repair("odroidn2:system:foo.service")
+        self.repair("home-server:system:foo.service")
         notes = self.notifications()
         self.assertEqual(len(self.launches()), 1)
         self.assertEqual(len(notes), 2, notes)
         self.assertIn("a repair session was launched", notes[1])
-        self.assertFalse(self.recheck_marker("odroidn2:system:foo.service").exists())
+        self.assertFalse(self.recheck_marker("home-server:system:foo.service").exists())
 
     def test_a_recheck_deferred_by_the_session_lock_keeps_its_marker(self):
         marker = self.recheck_marker("foo.service")
@@ -884,7 +884,7 @@ class RepairTest(Base):
                 self.set_state()
                 (self.stub / "show-fails-after-restart").write_text("")
                 (self.stub / "notify-down").write_text("")
-                self.repair("odroidn2:system:foo.service")
+                self.repair("home-server:system:foo.service")
                 pending = list((self.root / "state" / "notify" / "pending").iterdir())
                 self.assertEqual(len(pending), 1)
                 if claimed:  # a delivery that failed after it claimed the notice, and whose run is gone
@@ -892,7 +892,7 @@ class RepairTest(Base):
                 (self.stub / "show-fails").unlink()
                 (self.stub / "show-fails-after-restart").unlink()
                 self.set_state(state or FAILED_STATE)
-                self.repair("odroidn2:system:foo.service")
+                self.repair("home-server:system:foo.service")
                 (self.stub / "notify-down").unlink()
                 self.assertEqual(self.flush().returncode, 0)
                 notes = self.notifications()
@@ -935,14 +935,14 @@ class RepairTest(Base):
         self.set_state()
         (self.stub / "show-fails-after-restart").write_text("")
         (self.stub / "notify-down").write_text("")
-        self.repair("odroidn2:system:foo.service")
-        marker = self.recheck_marker("odroidn2:system:foo.service")
+        self.repair("home-server:system:foo.service")
+        marker = self.recheck_marker("home-server:system:foo.service")
         pending = self.root / "state" / "notify" / "pending"
         queued = sorted(path.name for path in pending.iterdir())
         self.assertEqual(len(queued), 1)
         (self.stub / "show-fails").unlink()
         (self.stub / "show-fails-after-restart").unlink()
-        self.repair("odroidn2:system:foo.service", SERVICE_FAILOVER_DRY_RUN="1")
+        self.repair("home-server:system:foo.service", SERVICE_FAILOVER_DRY_RUN="1")
         self.assertTrue(marker.exists())
         self.assertEqual(sorted(path.name for path in pending.iterdir()), queued)
         (self.stub / "notify-down").unlink()
@@ -974,14 +974,14 @@ class RepairTest(Base):
         # the incident must not be lost: first aid may have left the unit inactive, and the scan lists only failed and looping units
         self.set_state()
         (self.stub / "show-fails-after-restart").write_text("")
-        self.repair("odroidn2:system:foo.service")
-        recheck = self.recheck_marker("odroidn2:system:foo.service")
-        self.assertEqual(recheck.read_text().split(), ["odroidn2:system:foo.service", "old"])  # the instance and the invocation of the failure it saw
+        self.repair("home-server:system:foo.service")
+        recheck = self.recheck_marker("home-server:system:foo.service")
+        self.assertEqual(recheck.read_text().split(), ["home-server:system:foo.service", "old"])  # the instance and the invocation of the failure it saw
         (self.stub / "show-fails").unlink()
         result = subprocess.run(["bash", str(SCAN)], capture_output=True, text=True,
                                 env={**self.env, "SERVICE_FAILOVER_HOSTS": str(self.root / "no-such-hosts")})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("service-failover-repair@odroidn2:system:foo.service.service", [c.split("--no-block ")[1] for c in self.calls() if "--no-block" in c and "repair@" in c])
+        self.assertIn("service-failover-repair@home-server:system:foo.service.service", [c.split("--no-block ")[1] for c in self.calls() if "--no-block" in c and "repair@" in c])
         self.assertTrue(recheck.exists())  # kept: only a run that launched a session, told the user or found nothing takes it away
         # a refused request or a repair that is already running leaves it as well; a run that can read the unit consumes it
         (self.stub / "instance-state").write_text("activating\n")
@@ -989,25 +989,25 @@ class RepairTest(Base):
         (self.stub / "instance-state").unlink()
         self.assertTrue(recheck.exists())
         (self.stub / "show-fails").write_text("")  # the host still does not answer: the marker survives that run too
-        self.repair("odroidn2:system:foo.service")
+        self.repair("home-server:system:foo.service")
         self.assertTrue(recheck.exists())
         (self.stub / "show-fails").unlink()
-        self.repair("odroidn2:system:foo.service")
+        self.repair("home-server:system:foo.service")
         self.assertFalse(recheck.exists())
 
     def test_instances_that_sanitize_to_one_key_keep_their_own_recheck_markers(self):
-        # `odroidn2:system:foo.service` (a unit of the host odroidn2) and a local unit `odroidn2_system_foo.service` share a key
+        # `home-server:system:foo.service` (a unit of the host home-server) and a local unit `home-server_system_foo.service` share a key
         self.set_state()
         (self.stub / "show-fails-after-restart").write_text("")
-        self.repair("odroidn2:system:foo.service")
-        remote = self.recheck_marker("odroidn2:system:foo.service")
+        self.repair("home-server:system:foo.service")
+        remote = self.recheck_marker("home-server:system:foo.service")
         self.assertTrue(remote.exists())
         (self.stub / "show-fails-after-restart").unlink()
         (self.stub / "show-fails").unlink()
-        (self.root / "state" / "aid" / "odroidn2_system_foo.service").unlink()  # the aid interval of the first run is over
-        self.repair("odroidn2_system_foo.service")
+        (self.root / "state" / "aid" / "home-server_system_foo.service").unlink()  # the aid interval of the first run is over
+        self.repair("home-server_system_foo.service")
         self.assertTrue(remote.exists(), "a run for another instance must not remove the marker of the remote one")
-        self.assertEqual(remote.read_text().split(), ["odroidn2:system:foo.service", "old"])
+        self.assertEqual(remote.read_text().split(), ["home-server:system:foo.service", "old"])
 
     def test_a_recheck_does_not_mistake_the_failure_first_aid_cleared_for_a_run_that_finished(self):
         # failed before the main process ran (no exit status), the start limit refused the unit, reset-failed cleared the failed state,
@@ -1063,15 +1063,15 @@ class ScanTest(Base):
 
     def test_remote_host_is_scanned_for_user_and_system_units_over_ssh(self):
         (self.stub / "failed-system").write_text("ha-host-actions.service loaded failed failed Bridge\n")
-        result = self.scan("# comment\nodroidn2\n")
+        result = self.scan("# comment\nhome-server\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("service-failover-repair@odroidn2:system:ha-host-actions.service.service", self.started())
-        self.assertEqual(len([c for c in self.calls() if c.startswith("ssh odroidn2")]), 2)
+        self.assertIn("service-failover-repair@home-server:system:ha-host-actions.service.service", self.started())
+        self.assertEqual(len([c for c in self.calls() if c.startswith("ssh home-server")]), 2)
         self.assertFalse(any("sudo" in c for c in self.calls()))
 
     def test_a_failed_probe_is_reported_and_stray_output_is_not_a_unit(self):
         (self.stub / "list-fails").write_text("")
-        result = self.scan("odroidn2\n")
+        result = self.scan("home-server\n")
         self.assertEqual(result.returncode, 1)
         self.assertIn("scan failed (Failed to connect to user scope bus", result.stdout)
         self.assertEqual(self.started(), [])
@@ -1140,7 +1140,7 @@ class InstallTest(Base):
         return subprocess.run(["bash", str(INSTALL), *args], capture_output=True, text=True, env=env)
 
     def test_install_is_idempotent_executable_and_restarts_nothing(self):
-        config = '{"hosts": ["odroidn2"], "restart_units": ["aisis-dashboard.service"]}'
+        config = '{"hosts": ["home-server"], "restart_units": ["aisis-dashboard.service"]}'
         self.assertEqual(self.run_install("--check", config=config).returncode, 3)
         first = self.run_install(config=config)
         self.assertEqual(first.returncode, 0, first.stderr)
@@ -1150,7 +1150,7 @@ class InstallTest(Base):
             self.assertTrue((unit_dir / rel).is_file(), rel)
         self.assertIn("Restart=on-failure", (unit_dir / "aisis-dashboard.service.d/30-failover-restart.conf").read_text())
         self.assertTrue(os.access(self.root / "b" / "service-failover-repair", os.X_OK))
-        self.assertEqual((self.root / "c" / "hosts").read_text().splitlines()[1:], ["local", "odroidn2"])
+        self.assertEqual((self.root / "c" / "hosts").read_text().splitlines()[1:], ["local", "home-server"])
         self.assertEqual(self.run_install("--check", config=config).returncode, 0)
         second = self.run_install(config=config)
         self.assertEqual((second.returncode, second.stdout), (0, ""))
@@ -1252,12 +1252,12 @@ class InstallTest(Base):
         return sections
 
     def test_system_unit_with_a_policy_never_gives_up_and_sets_every_value_explicitly(self):
-        result = self.run_install("--system", "caddy.service", "ha-host-actions.service=always", "hcb-odroid-watchdog.service=on-failure")
+        result = self.run_install("--system", "caddy.service", "ha-host-actions.service=always", "hcb-home-server-watchdog.service=on-failure")
         self.assertEqual(result.returncode, 0, result.stderr)
         backoff = {"RestartSec": "2", "RestartSteps": "8", "RestartMaxDelaySec": "5min"}
         self.assertEqual(self.dropin("ha-host-actions.service"),
                          {"Unit": {"StartLimitIntervalSec": "0"}, "Service": {"Restart": "always", **backoff}})
-        self.assertEqual(self.dropin("hcb-odroid-watchdog.service"),
+        self.assertEqual(self.dropin("hcb-home-server-watchdog.service"),
                          {"Unit": {"StartLimitIntervalSec": "0"}, "Service": {"Restart": "on-failure", **backoff}})
         # a plain unit name keeps the minimal drop-in: no start limit and no backoff of its own
         self.assertEqual(self.dropin("caddy.service"), {"Service": {"Restart": "on-failure"}})
@@ -1309,7 +1309,7 @@ class InstallTest(Base):
         self.assertIn(f"sudo bash {MODULE}/install.sh --system caddy.service", result.stderr)
 
     def test_turning_a_feature_off_removes_what_it_installed(self):
-        config = '{"hosts": ["odroidn2"], "restart_units": ["aisis-dashboard.service"]}'
+        config = '{"hosts": ["home-server"], "restart_units": ["aisis-dashboard.service"]}'
         self.run_install(config=config)
         unit_dir = self.root / "u"
         (self.stub / "timer-enabled").write_text("")
@@ -1343,7 +1343,7 @@ class InstallTest(Base):
         self.assertEqual(self.run_install(config='[]').returncode, 1)
 
     def test_options_that_are_not_valid_json_change_nothing(self):
-        config = '{"hosts": ["odroidn2"]}'
+        config = '{"hosts": ["home-server"]}'
         self.run_install(config=config)
         before = sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file() and "stub" not in p.parts)
         result = self.run_install(config="{bad json")
@@ -1398,7 +1398,7 @@ class InstallTest(Base):
         calls = len(self.calls())
         self.assertEqual(self.run_install(config=on).returncode, 0)
         self.assertEqual(self.docker_changes(calls), [])
-        # an option that was never set (the odroid is run by hand with --autoheal only) does not remove it
+        # an option that was never set (the home server is run by hand with --autoheal only) does not remove it
         for args, config in ((("--restart-only",), None), ((), "{}")):
             self.assertEqual(self.run_install(*args, config=config).returncode, 0)
             self.assertEqual(self.run_install("--check", *args, config=config).returncode, 0)

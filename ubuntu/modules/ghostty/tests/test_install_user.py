@@ -136,7 +136,7 @@ class GhosttyUser(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".local")))
 
     def test_stale_package_lists_are_final_not_transient(self):
-        res = self.run_script(APT_FAIL="E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/universe/g/ghostty/ghostty_1.deb  404  Not Found [IP: 1.2.3.4 80]")
+        res = self.run_script(APT_FAIL="E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/universe/g/ghostty/ghostty_1.deb  404  Not Found [IP: 203.0.113.4 80]")
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertIn("sudo apt update", res.stderr)
 

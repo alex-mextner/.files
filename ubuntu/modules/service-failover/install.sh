@@ -5,7 +5,7 @@
 #   install.sh [--plan|--check]       user level (never root): drop-ins and units in ~/.config/systemd/user, scripts in
 #                                     ~/.local/bin, scan timer enabled, daemon-reload. Restarts NOTHING.
 #   install.sh --restart-only         the same without the repair stack: only the restart backoff (hosts without omp,
-#                                     such as odroidn2: a PC scans them over ssh)
+#                                     such as home-server: a PC scans them over ssh)
 #   install.sh --autoheal             also bring up the docker autoheal container (needs docker access)
 #   install.sh --system [UNIT[=POLICY]...]
 #                                     root level, run once with sudo: /etc/systemd/system/service.d/10-failover.conf, and
@@ -66,7 +66,7 @@ print("; ".join(p))') || { echo "[modules.service-failover] the options are not 
 [ "$cli_restart_only" = 1 ] && repair=0
 [ "$(cfg autoheal false)" = true ] && autoheal=1 || autoheal=0
 [ "$cli_autoheal" = 1 ] && autoheal=1
-# Only an explicit `autoheal = false` removes the container: a host that never configured the option (the odroid, run by
+# Only an explicit `autoheal = false` removes the container: a host that never configured the option (the home server, run by
 # hand with --autoheal) is not told to drop it by leaving the flag out.
 autoheal_off=0; [ "$autoheal" = 0 ] && [ "$(cfg autoheal '"absent"')" = false ] && autoheal_off=1
 mapfile -t hosts < <(cfg hosts '[]' | sed '/^$/d')
@@ -185,7 +185,7 @@ if [ "$level" = user ] && command -v systemctl >/dev/null; then
 fi
 # The module's container is the compose file's container_name. It is "ours" when docker compose created it from a copy of
 # this module's compose file (its config-file label ends in service-failover/docker/autoheal.compose.yaml: the repository
-# checkout or the odroid's copy); a container that merely carries the name is somebody else's and is never touched.
+# checkout or the home server's copy); a container that merely carries the name is somebody else's and is never touched.
 # ok = in place; stale = ours, but stopped or another image than the file declares (docker compose up starts or recreates
 # it). Earlier copies of the file named the container `autoheal`: one of those (same label rule) is the module's too and goes
 # once its replacement runs; any other container named autoheal is not ours and not our business.

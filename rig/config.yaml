@@ -97,20 +97,20 @@ ci:
       external_review_evidence_owners:
       - o-maan
 fj:
-  host: git.hyperide.ai
+  host: git.hyperide.ai # topology-ok: Forgejo host of the fj CLI
 models:
   enabled: true
 git_hooks:
   dispatcher:
     enabled: true
 # The Mac's global ignore (~/.config/git/ignore in the disk copy) also ignored Claude Code's per-checkout
-# settings.local.json in every repo; rig's two defaults are kept (MAC-DISK audit, git ignore row).
+# settings.local.json in every repo; rig's two defaults are kept (MAC-DISK audit, git ignore row). # topology-ok: file name
 gitignore:
   enabled: true
   entries:
   - "**/.claude/worktrees/"
   - ".metadata_never_index"
-  - "**/.claude/settings.local.json"
+  - "**/.claude/settings.local.json" # topology-ok: file name
 mcp:
   enabled: true
 bun:

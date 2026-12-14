@@ -1,0 +1,278 @@
+# Overlay of the owner's workstation. Same schema as ../../profile.toml and wins over it. The engine picks an overlay by
+# /etc/hostname (or `--machine`); on the workstation an untracked symlink `ubuntu/machines/<hostname> -> workstation` points here.
+
+# Phone-QR passkeys in Firefox (engine module `firefox-passkey-qr`, off by default because it replaces the Firefox
+# snap by Mozilla's deb). This PC has no Bluetooth: the installer finds Home Assistant and bridges the ESPHome
+# Bluetooth proxy (ESP32) as a virtual adapter. The long-lived Home Assistant token is NOT here: it lives in the
+# Secret Service (application ubuntu-tweaks, purpose ha-token) and is read at run time.
+[modules.firefox-passkey-qr]
+enabled = true
+# The Home Assistant address is not kept here: set it with `HA_URL=http://<tailnet-ip>:8123 passkey-qr install`.
+# Plain http is encrypted by the tunnel only while tailscaled is up and routes the Tailscale address range, so bring Tailscale up
+# before the first run; a Tailscale IP (not a DNS name) keeps a resolver from redirecting the request. The installer does
+# not check the route yet: https://github.com/alex-mextner/firefox-passkey-qr/issues/17
+# Without HA_URL the installer looks for Home Assistant itself.
+
+# This PC's speakers as the Music Assistant player "Ubuntu PC" (profile module sendspin-player; replaces the retired
+# laptop's ma-local-audio). The service unit is in this overlay's files/.config/systemd/user/.
+[modules.sendspin-player]
+enabled = true
+
+# ChatGPT guardian (profile module chatgpt-guardian): works through the ChatGPT web login of two dedicated Chrome
+# profiles, never through an OpenAI API key. This PC has no root for apt, so Chrome is the rootless copy under ~/.local/opt.
+[modules.chatgpt-guardian]
+# The promoted guardian release: agenttools-chatgpt 0.3.41, agent-tools tree bcd5919a (main 8d2be78: PR 1189 a 401/403 of an owned tab opens a 60 s recovery window instead of latching 'human challenge', #1187/#1077); re-promote the main-branch build for the next release, never an older one.
+package = "/home/ultra/.local/share/agent-tools/chatgpt-guardian-releases/bcd5919a3a53efe0514ff5737cf34749c14ab035/lib/agenttools_chatgpt"
+# pm CLI (hyper-pm) installed into the guardian venv: 0.13.3 (commit 1513426, pm-cli PR 96: login-assist judges the home account by the CHATGPT_RELOGIN_DOMAIN of its Guardian unit, pm-cli#95; PR 88 and 87 before) = 0.10.3 (single-account audit merge) + `pm chatgpt login-assist` (pm-cli ticket 75).
+pm_package = "/home/ultra/.local/share/pm-releases/151342668404f9f06107af109c37bf1eafface6d"
+enabled = true
+chrome = "user"
+# omp's browser relay owns 127.0.0.1:9224 here, so the home account's browser listens on 9226 (the module default).
+# The 3G default MemoryHigh of the home browser caused more than a million reclaim-throttle events on this 60 GiB machine.
+home_memory_high = "6G"
+home_memory_max = "8G"
+# The ChatGPT account that works for the glide guardian has an address under app.glide.vc, so its exact email domain is app.glide.vc
+# (the module default glide.vc does not match it; the check stays an exact comparison).
+glide_email_domain = "app.glide.vc"
+# The home account lives on gmail.com: the home guardian does not start while its browser shows another account (2026-11-12 the two
+# profiles held each other's logins and the home account had no required domain at all, so the wrong one was accepted).
+home_email_domain = "gmail.com"
+# The home browser runs on its own private Xvfb :112 (unit chatgpt-guardian-home-display), not on the desktop: a visible window
+# cannot be safely probed or focused by the guardian, and Chrome throttles the frames of a background tab. The home guardian is
+# then told --private-display; a profile that is signed in stays signed in.
+home_private_display = true
+# The 30-minute control pass runs from the guardian recovery state dir (its output lives there too) and the pm audit of each account
+# runs every 4 h (home :10, glide.vc :40): fresh audit verdicts are the control pass's only view of a chat whose last turn is complete
+# but whose task is not. The audit needs pm >= 0.10.3 (merges one account into last-report.json), see pm_package above.
+control_pass_dir = "~/.local/state/guardian-recovery-20261101-1653"
+audit_timers = true
+# A signed-out guardian account (glide.vc / home) is no longer left to restart-loop: every 2 min pm-chatgpt-login-assist@<account> checks it and, when signed out, stops
+# that account's units, opens a login window, notifies the owner (desktop + one Telegram message per cooldown), waits for the login and resumes. Needs pm >= 0.13.1.
+login_assist = true
+chats_home = [
+  "https://chatgpt.com/c/6ad8058d-4bac-83eb-88fa-8975fae297cc",
+  "https://chatgpt.com/c/6ad3a9c9-bf94-83ed-91c5-d23f4b34f54d",
+  # Chihuahua
+  "https://chatgpt.com/c/6adceea6-2ad8-83ed-98c4-5fad5308956c",
+  # active home-server chat
+  "https://chatgpt.com/c/6adcb4fa-dfd0-83eb-a016-dd7c908cfc37",
+  # active CCCC chat
+  "https://chatgpt.com/c/6adb6385-b8f8-83ed-935a-7e3adab09c81",
+]
+chats_glide = [
+  "https://chatgpt.com/c/6aac7b42-40c0-83ed-8134-f569366b818f",
+  "https://chatgpt.com/c/6ace8a63-3aec-83eb-a59f-202a585bc0ce",
+  # the newest glide.vc chat, alongside StateLib and Canvas above
+  "https://chatgpt.com/c/6abe65a4-77e0-83eb-9ecc-56ec6ba10d9a",
+]
+
+# iCloud Passwords (engine module `passwords-app`, enabled in ../../profile.toml). `finish-setup` runs
+# `passwords-app signin` for the owner; the Apple ID, the password and the 2FA code are typed there and never written anywhere
+# (set `apple_id` here in a private fork to prefill the Apple ID).
+[modules.passwords-app]
+
+# Laptop parity (the laptop `home` had these GNOME extensions enabled; modules live in the engine).
+[modules.gsconnect]
+enabled = true
+
+[modules.allowlockedremotedesktop]
+enabled = true
+
+# autoheal (unattended self-heal) is enabled for every machine in ../../profile.toml.
+
+# apple-hid-battery stays off (its engine default): it livepatches the kernel to show the Bluetooth battery level of
+# Apple Magic Keyboard/Trackpad on kernels before 7.3. This PC runs 7.0 but its Magic Keyboard with Touch ID
+# (05ac:0321) is connected by USB cable and the PC has no Bluetooth adapter at all, so there is no battery to read
+# and a root-built unsigned kernel module would buy nothing.
+[modules.apple-hid-battery]
+enabled = false
+
+# The 1 TB USB disk from the MacBook: APFS container fcbf521d-..., one unencrypted volume "backups" (archives, a
+# 2026-10-02 MacBook backup, work checkouts). Engine module `disks`: apfs-fuse (read-only, built from a pinned commit),
+# an /etc/fstab block with nosuid,nodev,nofail + x-systemd.automount, mounted at /mnt/mac-backups on first access (the
+# volume's files are under /mnt/mac-backups/root). Read-only on purpose: it holds the only copy of some archives.
+[modules.disks.mounts.mac-backups]
+uuid = "fcbf521d-af6b-463d-9959-d25f686b3379"
+fstype = "apfs"
+read_only = true
+automount = true
+description = "MacBook backups (USB, APFS)"
+
+# ---- Memory-protection stack of this PC: 62 GB RAM (55 GB of it "user memory" to earlyoom), 32 GB swap file, AMD ----
+# Three layers, the earliest first: mem-sentinel steers the agent session that eats the RAM (25 % available), earlyoom
+# ends a process when both RAM and swap are nearly gone, memguard drains swap back into RAM while there is room.
+# The values come from the laptop `home` (48 GB RAM, 44 GB of it user memory, 16 GB swap, a hand-written /etc/default/earlyoom and the sentinel
+# installed by hand) and were re-judged for this machine; each block says what was taken and what was changed.
+
+# earlyoom. Laptop file: EARLYOOM_ARGS="-m 4 -s 10 -r 60 --prefer '(^|/)(pytest|python3?|node|bun|cc1plus|chrome|chromium|
+# WebKitWebProcess)$' --avoid '(^|/)(omp|gnome-shell|ptyxis|systemd|dbus-daemon|Xwayland|pipewire|sshd|tailscaled)$' -n".
+[modules.earlyoom]
+# TAKEN -m 4: SIGTERM at 4 % of user memory, SIGKILL at 2 %. On the laptop that was 1.7 GB; here (measured with earlyoom
+# 1.9 run as a user: 55 283 MiB user memory) it is 2.2 GB, SIGKILL at 1.1 GB. That is plenty for the kernel and gnome-shell
+# to keep running while earlyoom picks a victim, and a higher figure would only act earlier while tens of GB of page
+# cache are still reclaimable. earlyoom acts only when swap is low too, so swap is the first cushion under it.
+mem_percent = 4
+# TAKEN -s 10: 3.2 GB of the 32 GB swap file left. memguard keeps draining the swap file, so it is rarely near this.
+swap_percent = 10
+# TAKEN -r 60: one memory line per minute in the journal. The Ubuntu default is one per hour; the minute trail is what
+# showed how the 11 October thrash developed (the laptop's reason), and it costs 1 440 journal lines a day.
+report_interval = 60
+# CHANGED: `chrome|chromium` dropped. A match adds 300 to the oom score, so a 500 MB renderer of a listed process
+# outranks a 20 GB unlisted one. On the laptop chrome was the browser; on this PC every `chrome` is one of the two
+# dedicated ChatGPT-guardian browsers (chatgpt-guardian module), whose login must not be the first thing to go.
+# KEPT: pytest, python/python3, node, bun, cc1plus (test runners, agent tooling, compilers: they restart or rerun),
+# WebKitWebProcess.
+prefer = "(^|/)(pytest|python3?|node|bun|cc1plus|WebKitWebProcess)$"
+# TAKEN: omp (the agent sessions: 22 are running), gnome-shell, ptyxis, systemd, dbus-daemon, Xwayland, pipewire, sshd,
+# tailscaled (remote access to this PC). ADDED for this PC: gnome-session-b (gnome-session-binary, 15-character comm),
+# ghostty (the terminal), ctmux and tmux (`tmux: server` is the comm of ctmux's server, ps shows three), passwords-appd
+# (the passwords service), gnome-keyring-d (the secret store the guardian and passwords-app read), wireplumber. The
+# `|^tmux: (server|client)$` alternative exists because that comm has a space and a colon.
+# Validated with libc regcomp (the module refuses anything it rejects) and against the live process names with grep -E.
+avoid = "(^|/)(omp|gnome-shell|gnome-session-b|ptyxis|ghostty|ctmux|passwords-appd|gnome-keyring-d|systemd|dbus-daemon|Xwayland|pipewire|wireplumber|sshd|tailscaled)$|^tmux: (server|client)$"
+# CHANGED -n -> off: -n sends a D-Bus notification that only the `systembus-notify` helper turns into a desktop popup;
+# Ubuntu 26.04 has no such package (`apt-cache policy systembus-notify` is empty), so on this PC it would notify nobody.
+# mem-sentinel raises its own desktop notification before earlyoom ever acts.
+notify = false
+
+# mem-sentinel (agent-tools ops/mem-sentinel, installed by the profile module of the same name). Its defaults were
+# written for the laptop on 11 October ("25 % of 48 GB = 12 GB: at 13:35:30 we passed 12 GB free with 90 s left").
+# Most knobs are percentages or absolute rates and already fit 62 GB, so only two are set here; the others stay at the
+# sentinel's defaults on purpose:
+#   LOW_AVAIL_PCT 25    (gate for every steer) = 15.5 GB here vs 12 GB there: at the incident's 13 GB/min about the same
+#                       ~1 minute of warning, scaled with RAM. Kept.
+#   CRIT_AVAIL_PCT 10   (broadcast + desktop notification) = 6.2 GB, still above earlyoom's 2.2 GB. Kept.
+#   GROWTH_GB 4 / 30 s  (a test fan-out) is an absolute signature, independent of RAM. Kept.
+#   TOP_ABS_GB 8, TOP_SHARE_PCT 30, SWAPFREE_PCT 30, PSI_FULL_AVG10 20, cooldowns: absolute or relative, not RAM-bound. Kept.
+[modules.mem-sentinel.env]
+# CHANGED 6 -> 8 GB/min: the laptop's comment is "6 GB/min means the 48 GB box has < 5 min left"; the same remaining time
+# at 62 GB needs 8 GB/min, so a normal build that pulls 6 GB in a minute does not trip the fast-fall alarm here.
+FALL_GB_PER_MIN = 8
+# CHANGED 16 -> 24 GB: "no legitimate local agent workload needs 16 GB anon" held for the 48 GB laptop (a third of its RAM);
+# the same share of 62 GB is 20 GB, rounded up to 24 for the local 3D/vision jobs this PC runs. It counts only while the
+# machine is short of RAM, and a session here (largest omp process seen: 1.2 GB RSS) is nowhere near it.
+SESSION_MAX_GB = 24
+
+# Unattended self-heal: a user timer re-runs `ubuntu-tweak apply --commit --no-sudo` at login and daily
+# (never asks for root; the root remainder waits for an interactive `ubuntu-tweak apply --commit`).
+[modules.autoheal]
+enabled = true
+
+# ---------------------------------------------------------------------------------------------------------------
+# apt repositories (engine module apt-sources; the catalogue of all nine repositories of the laptop, with their key
+# fingerprints, is in ../../profile.toml and every source is off there). This PC opts in to three and states why it
+# declines the other six.
+[modules.apt-sources.sources.mozilla]
+# The Firefox deb installed here comes from this repository; it replaces the hand-written mozilla.list and its
+# `Package: *` pin.
+enabled = true
+
+[modules.apt-sources.sources.tailscale]
+# Tailscale is installed here; replaces the hand-written tailscale.list.
+enabled = true
+
+[modules.apt-sources.sources.nvidia-container-toolkit]
+# RTX 4060 + the docker daemon below; the package itself is in packages.toml next to this file.
+enabled = true
+
+[modules.apt-sources.sources.docker]
+# This PC runs Ubuntu's docker.io (active). Moving to docker-ce is replacing the engine, not toggling a
+# repository: set enabled = true and install docker-ce yourself if you want that; the laptop's docker-ce stays its own.
+enabled = false
+
+[modules.apt-sources.sources.1password]
+# 1Password is the snap here; the deb from this repository would install a second copy.
+enabled = false
+
+[modules.apt-sources.sources.google-chrome]
+# Chrome is the rootless copy under ~/.local/opt (dpkg -x, see modules.chatgpt-guardian above): the apt repository
+# would only add a root-installed Chrome next to it.
+enabled = false
+
+[modules.apt-sources.sources.claude-desktop]
+# Claude Desktop is a laptop app, not installed here.
+enabled = false
+
+[modules.apt-sources.sources.chatgpt]
+# The ChatGPT desktop app is a laptop app; the guardian here works through the web login in Chrome.
+enabled = false
+
+[modules.apt-sources.sources.protonvpn-stable]
+# ProtonVPN is a laptop app, not installed here.
+enabled = false
+
+# Docker (engine module docker-daemon; spec docs/specs/docker-daemon.md in ubuntu-tweaks). Taken from the laptop
+# (/etc/systemd/system/docker-limited.slice written by its mem-guard script, /etc/docker/daemon.json): every container
+# in one memory-capped slice, `cgroup-parent: docker-limited.slice`, runtimes.nvidia. CHANGED for this PC: the
+# laptop's MemoryHigh=6G MemoryMax=8G MemorySwapMax=1G are for a memory-starved machine; with 60 GB here 8 GB would
+# kill ordinary builds, so containers may use about half the RAM (throttled from 24G, hard cap 32G, 4G of swap) and
+# the desktop keeps at least 28 GB. The nvidia runtime stays "auto": it is written once `nvidia-container-runtime`
+# exists on the machine (packages.toml installs nvidia-container-toolkit), never as a dead entry. A changed
+# cgroup-parent only affects containers created afterwards; docker is reloaded, never restarted, by apply.
+[modules.docker-daemon]
+enabled = true
+nvidia_runtime = "auto"
+memory_high = "24G"
+memory_max = "32G"
+memory_swap_max = "4G"
+
+# ---- finish-setup (ubuntu-tweak finish): the steps only the owner can do, in one list ----------------------------------------
+# The engine's own steps (apply, icloud-signin, amo-key, firefox-backend-prompt) come from the modules; what is set here is
+# what belongs to this PC alone.
+
+# `apply` links the dock code of the hyperdock checkout into the shell. While a pull request of that repository is still
+# open, the code on its branch is not the release, so applying now would link unfinished work: the gate prints the open pull
+# requests (one line each, empty = go) and finish says WAIT with that list. A gate that cannot run (gh logged out, no
+# network) is WAIT with the error, never a silent go.
+[finish.apply]
+gate = ["gh", "pr", "list", "--repo", "alex-mextner/hyperdock", "--state", "open", "--json", "number,title", "--jq", ".[] | \"#\\(.number) \\(.title)\""]
+gate_why = "the dock code that apply links must be released first; these pull requests of hyperdock are still open"
+gate_why_ru = "код дока, который подключает apply, сначала должен выйти релизом; эти pull request-ы hyperdock ещё открыты"
+
+# Two scratch directories of finished ctmux work on the Hetzner build server (not git repositories, 137M and 424K). The
+# server is reached with the plain ssh key (user@host is in the untracked ~/.config/dotfiles-local/build-server-target), it has no entry in ~/.ssh/config. Optional: leaving them
+# costs disk space only, so they never keep finish-setup from reporting "all done". The script asks y/N before it removes
+# anything and its two paths are literals (scripts/build-server-cleanup).
+[[finish.steps]]
+id = "build-server-cleanup"
+title = "Remove two scratch directories from the build server"
+title_ru = "Удалить два временных каталога на билд-сервере"
+why = "finished ctmux work left /home/ultra/projects/rig-ctmux-20261023 and /home/ultra/projects/ubuntu-sync-ctmux-20261022 on the build server; deleting is the owner's call"
+why_ru = "после завершённой работы над ctmux на билд-сервере остались /home/ultra/projects/rig-ctmux-20261023 и /home/ultra/projects/ubuntu-sync-ctmux-20261022; удалять их решаешь ты"
+action = "Read the two paths and answer y to remove them"
+action_ru = "Посмотри два пути и ответь y, чтобы удалить их"
+check = ["./machines/workstation/scripts/build-server-cleanup", "check"]
+run = ["./machines/workstation/scripts/build-server-cleanup", "run"]
+optional = true
+
+# The Ubuntu Dock (ubuntu-dock@ubuntu.com, schema org.gnome.shell.extensions.dash-to-dock) is switched off on this PC: it is # topology-ok: extension id
+# in org.gnome.shell disabled-extensions and the engine's hyperdock module declares conflicts = ["ubuntu-dock@ubuntu.com"] # topology-ok: extension id
+# and draws the dock instead (position, size and multi-monitor of the dock in use are keys of the hyperdock schema,
+# modules/hyperdock/dock.ini in the engine). The retired dock keeps the dock-position BOTTOM it was given by hand, which
+# has no effect now, so `capture` must not carry it into the shared settings (and `coverage` does not list it as untracked).
+[capture]
+exclude = ["/org/gnome/shell/extensions/dash-to-dock/dock-position"]
+
+# AISIS voice stack (profile module aisis, repository alex-mextner/aisis): the Yandex Station adapter and its STT/PM/embed/kit
+# sidecars, dashboard, failover and the CUDA Whisper of this PC. Opt-in: the aisis drop-ins are this PC's (95-pc.conf forces
+# CUDA, backups-mount-gate.conf requires ~/xp to be the backups mount), so no other machine takes the units by default.
+[modules.aisis]
+enabled = true
+require_mount = "~/xp"   # a bind mount of the backups disk: never clone onto the root disk underneath it
+
+# ChatGPT to this PC's local tools (profile module dc-mcp, issue #143): Desktop Commander behind an OAuth proxy and the Cloudflare
+# tunnel dc-local. ONE HOSTNAME PER MACHINE: a second machine must use its own hostname, never this one.
+[modules.dc-mcp]
+enabled = true
+hostname = "dc-mcp.mextner.com"
+tunnel = "dc-local"
+
+# service-failover (profile module, issue #160): every user service of this PC gets a growing restart backoff, a service
+# that ends up failed (or restart-looping) gets a detached omp repair session, and failed services of the listed hosts are read over
+# ssh every 5 minutes. the home server has no omp: it gets the restart backoff only (install.sh --restart-only there, plus one sudo step for its
+# system units, see the module README) and this PC does the watching and repairing. aisis-dashboard.service has no Restart= of its own.
+[modules.service-failover]
+enabled = true
+hosts = ["home-server"]  # ssh alias of the home server (~/.ssh/config)
+restart_units = ["aisis-dashboard.service"]
+autoheal = true

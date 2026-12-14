@@ -6,7 +6,7 @@ session instead of silence. Machine-level, generic: no service is named in the m
 
 ## Why it exists
 
-On 2026-11-09 the odroid's `ha-host-actions.service` (system unit) failed after five fast restarts with
+On 2026-11-09 the home server's `ha-host-actions.service` (system unit) failed after five fast restarts with
 `Start request repeated too quickly` and stayed down for about 18 hours before anyone noticed. The unit file said
 `Restart=always`, `RestartSec=3` and `StartLimitIntervalSec=infinity`. Two things combined:
 
@@ -29,8 +29,8 @@ The one exception is explicit and per unit: `install.sh --system UNIT=always|on-
 
 | Piece | Where | What it does |
 |---|---|---|
-| `service.d/10-failover.conf` | user manager (every user service of the PC and the odroid) and, with sudo, `/etc/systemd/system/service.d/` | `RestartSteps=8`, `RestartMaxDelaySec=5min`: the delay between restarts grows from the unit's own `RestartSec` to 5 minutes over 8 steps. systemd counts the steps in `NRestarts`, which only a manual start or `reset-failed` clears, so a service that crashes rarely drifts toward the 5 minute delay over weeks |
-| `service.d/15-failover-repair.conf` | user manager of the PC only (needs omp) | `OnFailure=service-failover-repair@%n.service`. systemd fires it on every crash, also while it is still restarting the unit; the script below decides. The instance is the unit name (it may hold colons), or `HOST:SCOPE:UNIT` for a unit of an ssh host (`odroidn2:system:caddy.service`; the host is a plain ssh alias, no `user@`) |
+| `service.d/10-failover.conf` | user manager (every user service of the PC and the home server) and, with sudo, `/etc/systemd/system/service.d/` | `RestartSteps=8`, `RestartMaxDelaySec=5min`: the delay between restarts grows from the unit's own `RestartSec` to 5 minutes over 8 steps. systemd counts the steps in `NRestarts`, which only a manual start or `reset-failed` clears, so a service that crashes rarely drifts toward the 5 minute delay over weeks |
+| `service.d/15-failover-repair.conf` | user manager of the PC only (needs omp) | `OnFailure=service-failover-repair@%n.service`. systemd fires it on every crash, also while it is still restarting the unit; the script below decides. The instance is the unit name (it may hold colons), or `HOST:SCOPE:UNIT` for a unit of an ssh host (`home-server:system:caddy.service`; the host is a plain ssh alias, no `user@`) |
 | `service-failover-repair@.service` + `.d/20-limits.conf` | PC | oneshot template; `OnFailure=` reset (checked with `systemctl --user show`) so a failing repair cannot start a repair of the repair; `StartLimitIntervalSec=0`, because a fast crash loop of the watched unit starts its repair instance once per crash and systemd's default limit (5 starts in 10 s) refused the start that reports the final `failed` state (2026-11-10 22:55:09, `wireplumber.service`). The script ignores `service-failover-*` units as well. The template's drop-in directory belongs to the module: `install.sh --check` lists a drop-in it did not install as `stale` and an install removes it (a leftover smoke-test drop-in set `SERVICE_FAILOVER_DRY_RUN=1` and made every repair on the PC a dry run) |
 | `bin/service-failover-repair` | PC | leaves a unit alone that is healthy (running, or a one-shot that finished with `Result=success`), still inside its restart backoff, stopped on purpose, transient, or one that exited with a status it declares final (`RestartPreventExitStatus=`) (only `failed`, or 10 or more restarts in `auto-restart`, counts as a failure); a vendor or generated unit (the distribution's, or from a generator) is handled like any other, and its brief tells the session not to edit the vendor file; first aid at most once per hour per unit (`restart --no-block`; `reset-failed` first only when `Result=start-limit-hit`, or after a restart that started nothing: same invocation, still `failed`, and the restart added a "Start request repeated too quickly" journal line (the original failure's line does not count; a failed dependency refuses a start the same way and must not trigger `reset-failed`), because `--no-block` exits 0 for it and the limit keeps `Result=exit-code`; `reset-failed` would otherwise hide a failure the restart cannot undo; wait 20 s; a start still in progress is left to systemd; a unit that ends `inactive` with `Result=success` after the restart counts as finished only with exit status 0, a clean stop signal (SIGHUP, SIGINT, SIGPIPE, SIGTERM) or a status the unit lists in SuccessExitStatus=, because a crashed service whose failed state was cleared keeps its crash status; one-shot jobs are left untouched because re-running them may repeat a side effect); if still down, writes a brief (host, scope, unit file, what was tried, a summary of the last 50 journal entries (see *Secrets*) fenced as data, instructions to diagnose, fix at the source, verify for 5 minutes, look for an existing ticket, report) and starts the sanctioned launcher `~/.agents/skills/rig-detached-omp/rig-detached-omp`. One session at a time (`flock`, inherited by the session), one per unit per 12 hours and 4 per 24 hours in total (stamp files in `~/.local/state/service-failover/launches`: systemd forgets a unit's counters once it unloads, so it cannot carry the limit). A session that hangs holds the lock until it ends: later repairs are deferred (the launcher gives the session no time limit), and the user is told so by the notification below. Units stopped on purpose whose stop ended `failed` (a stop timeout) look like failures and are restarted once by first aid. **Tells the user** (see *What the user sees*) |
 | `bin/service-failover-journal` | PC (next to the repair script) | builds what a brief or a notification says about a unit's journal and about the error text of systemctl/ssh, from a closed grammar, never copying text; see *Secrets*. python3 only |
@@ -45,7 +45,7 @@ The PC's `wyoming-whisper.service` (`StartLimitIntervalSec=0`) never reaches `fa
 loop instead. Turning an option off removes what it installed: `--check` lists such files as `stale` and an install removes
 them (disables the scan timer when `repair = false`; removes the `autoheal` container when `autoheal = false` is set
 explicitly, and only a container docker compose created from a copy of this module's compose file, found by its config-file
-label, never one that merely has the name, and by its id). A host that never sets the option (the odroid, run by hand with
+label, never one that merely has the name, and by its id). A host that never sets the option (the home server, run by hand with
 `--autoheal`) keeps its container when the flag is left out. Options that are not valid JSON abort before anything is touched.
 The container is `service-failover-autoheal` (compose service of the same name). The earlier copy of the file named both
 `autoheal`; that container, when it carries this module's compose file label, is removed by id once the new one is up
@@ -149,16 +149,16 @@ hardening. Limits that remain: a unit name that is itself a secret is shown (the
 member is listed as that member; the agent's own reads of the journal send the raw lines into its session (the brief protects the brief,
 the notification and the prompt, not the model provider).
 
-## Why odroidn2 is scanned from the PC
+## Why home-server is scanned from the PC
 
-The odroid has no omp, no `tg` and no launcher, and no ssh key to the PC. `OnFailure=` there could not start a
-session, so the odroid gets only the restart backoff (`--restart-only`), and the PC's scan reads its failed units over
-ssh every 5 minutes. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`. It has no sudo
+The home server has no omp, no `tg` and no launcher, and no ssh key to the PC. `OnFailure=` there could not start a
+session, so the home server gets only the restart backoff (`--restart-only`), and the PC's scan reads its failed units over
+ssh every 5 minutes. The repair session runs on the PC and reaches the home server with `ssh home-server`. It has no sudo
 there: whatever needs root goes into a ticket with the exact command.
 
 ## Install
 
-PC (profile module, `[modules.service-failover] enabled = true` in `machines/ubuntu-pc/machine.toml`):
+PC (profile module, `[modules.service-failover] enabled = true` in `machines/workstation/machine.toml`):
 `ubuntu-tweak apply --commit`, or by hand `bash install.sh` (`--plan`, `--check` are read-only). It writes user files,
 runs `daemon-reload`, enables the scan timer and starts it again when it is enabled but stopped. It restarts nothing: a unit
 takes the new backoff at its next start. A repair run bounds every `systemctl`/`journalctl`/ssh query (30 s) and
@@ -166,34 +166,34 @@ closes its lock descriptor for them, so a hung host cannot keep the one-session 
 `~/.cache/service-failover-install.lock`, whatever `XDG_RUNTIME_DIR` is (a login session has one and an ssh session has
 not); an install that cannot create or open it stops before it changes anything.
 
-Odroid, user level, once (no repository checkout there, so copy the module):
+Home server, user level, once (no repository checkout there, so copy the module):
 
 ```sh
-rsync -a --delete ubuntu/modules/service-failover/ odroidn2:.local/share/service-failover/
-ssh odroidn2 'bash ~/.local/share/service-failover/install.sh --restart-only --autoheal'
+rsync -a --delete ubuntu/modules/service-failover/ home-server:.local/share/service-failover/
+ssh home-server 'bash ~/.local/share/service-failover/install.sh --restart-only --autoheal'
 ```
 
-### What the owner must run with sudo (odroid, once)
+### What the owner must run with sudo (home server, once)
 
 The system units live in `/etc/systemd/system`, owned by root. This installs the same backoff for every system
 service, `Restart=on-failure` for `caddy.service` (it has no `Restart=`), and for the two units that must never be
 refused a start a drop-in that sets everything explicitly; nothing is restarted:
 
 ```sh
-ssh odroidn2
+ssh home-server
 sudo bash ~/.local/share/service-failover/install.sh --system caddy.service \
-  ha-host-actions.service=always hcb-odroid-watchdog.service=on-failure
+  ha-host-actions.service=always hcb-home-server-watchdog.service=on-failure
 ```
 
 `UNIT=always` / `UNIT=on-failure` writes `<unit>.d/30-failover-restart.conf` with `StartLimitIntervalSec=0`,
 `Restart=<policy>`, `RestartSec=2`, `RestartSteps=8`, `RestartMaxDelaySec=5min`. Every value is set in the drop-in
 because a drop-in beats the unit file and the unit file's own values (`ha-host-actions.service` had
-`StartLimitIntervalSec=infinity`, `hcb-odroid-watchdog.service` had the default 5 starts in 10 s) are what failed:
+`StartLimitIntervalSec=infinity`, `hcb-home-server-watchdog.service` had the default 5 starts in 10 s) are what failed:
 
 - `infinity` never forgets a start: the unit is refused for good after `StartLimitBurst` starts in its whole life (the
   2026-11-09 outage above). It is not "no limit"; `0` is.
 - The default 10 s / 5 starts refuses a fast crash loop or a burst of manual starts, and the refused unit stays `failed` with
-  `Result=start-limit-hit` until `reset-failed` or a later start once the window has passed. `hcb-odroid-watchdog.service` is a
+  `Result=start-limit-hit` until `reset-failed` or a later start once the window has passed. `hcb-home-server-watchdog.service` is a
   `Type=oneshot` started by a timer every 2 minutes and was seen in that state (#186). `Restart=always` is refused for a
   one-shot unit, hence `on-failure` there.
 
@@ -201,7 +201,7 @@ because a drop-in beats the unit file and the unit file's own values (`ha-host-a
 `StartLimitBurst=5` left over and unused. Afterwards `systemctl cat ha-host-actions.service` lists
 `30-failover-restart.conf`. A unit that is already `failed` is cleared with `sudo systemctl reset-failed <unit>`; that starts nothing:
 a timer-driven unit runs again at its next tick, a service needs `sudo systemctl start <unit>` (`Restart=` acts only on a unit that
-was running). The odroid's system `ha-host-actions.service` once failed against the
+was running). The home server's system `ha-host-actions.service` once failed against the
 user unit that holds port 8787: decide which of the two is canonical and disable the other.
 
 ## Docker
@@ -210,7 +210,7 @@ Every container on both hosts already has `restart: unless-stopped` (it backs of
 container); `ut-sd` on the PC is a one-shot with `no`. `autoheal` adds the missing half, an `unhealthy` healthcheck.
 Containers without a healthcheck are not covered by it. Gap: there is no escalation to a repair session for a
 container; docker publishes no event that a unit can hang an `OnFailure=` on without a long-running watcher process.
-Containers without a healthcheck on the odroid: home-lan (dhcp, dns-relay, tls-voice), and most of the HA compose
+Containers without a healthcheck on the home server: home-lan (dhcp, dns-relay, tls-voice), and most of the HA compose
 project (music-assistant, avahi-reflector, bgutil-pot, go2rtc, hga-postgres, printer-proxy, ssh-server,
 u1-camera-proxy); on the PC: both switches, tls-voice, dns-relay, ha-cli-stage, dozzle, anisette.
 
