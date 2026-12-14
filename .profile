@@ -19,7 +19,7 @@ export NVM_DIR="$HOME/.nvm"
 # General Purpose Exports
 #
 
-export EMAIL=invntrm@gmail.com
+export EMAIL=alex-mextner@users.noreply.github.com
 #export EDITOR='mvim -v'
 #export EDITOR='vim'
 # code on machines that have it, else vim (EDITOR=code with no `code` binary breaks `git commit`, crontab -e, ...).
@@ -68,6 +68,6 @@ if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc";
 [ -d "$HOME/bin" ] && PATH="$HOME/bin:$PATH"
 [ -d "$HOME/.local/bin" ] && PATH="$HOME/.local/bin:$PATH"
 
-# Machine-local settings (not in this repository: ubuntu-tweaks links ~/.profile.local from the profile's
+# Machine-local settings (not in this repository: ubuntu-tweaks links ~/.profile.local from the profile's # topology-ok: dotfile name
 # machines/<host>/files/, or write it by hand)
-if [ -f "$HOME/.profile.local" ]; then . "$HOME/.profile.local"; fi
+if [ -f "$HOME/.profile.local" ]; then . "$HOME/.profile.local"; fi # topology-ok: dotfile name

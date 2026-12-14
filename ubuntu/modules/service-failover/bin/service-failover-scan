@@ -4,7 +4,7 @@
 # Runs from service-failover-scan.timer. It is the safety net behind OnFailure=: it finds a unit that failed before
 # the watchdog existed, one whose repair request was deferred, a unit whose own StartLimitIntervalSec=0 means it never
 # fails (it is looked for as "auto-restart with MIN_RESTARTS or more restarts"), and every unit of a host that has no
-# omp of its own (odroidn2: OnFailure= cannot reach a launcher there).
+# omp of its own (home-server: OnFailure= cannot reach a launcher there).
 #
 # Hosts: ~/.config/service-failover/hosts, one per line, `#` comments. `local` = the user manager of this host. Any
 # other word is an ssh host name (BatchMode, no sudo): its user and its system units are scanned, read-only. No file =

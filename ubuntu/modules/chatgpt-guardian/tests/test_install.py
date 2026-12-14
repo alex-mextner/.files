@@ -299,7 +299,7 @@ def test_no_unit_restarts_always(unit):
 
 
 def test_ubuntu_pc_machine_config_is_consistent(home, fake_bin):
-    machine = tomllib.loads((MODULE.parents[1] / "machines/ubuntu-pc/machine.toml").read_text(encoding="utf-8"))
+    machine = tomllib.loads((MODULE.parents[1] / "machines/workstation/machine.toml").read_text(encoding="utf-8"))
     config = machine["modules"]["chatgpt-guardian"]
     urls = [*config["chats_home"], *config["chats_glide"]]
     assert all(re.fullmatch(r"https://chatgpt\.com/c/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", u) for u in urls)
@@ -458,7 +458,7 @@ def test_home_domain_must_differ_from_the_glide_domain(home, fake_bin):
 
 
 def test_ubuntu_pc_home_guardian_requires_the_gmail_account():
-    machine = tomllib.loads((MODULE.parents[1] / "machines/ubuntu-pc/machine.toml").read_text(encoding="utf-8"))
+    machine = tomllib.loads((MODULE.parents[1] / "machines/workstation/machine.toml").read_text(encoding="utf-8"))
     assert machine["modules"]["chatgpt-guardian"]["home_email_domain"] == "gmail.com"
 
 

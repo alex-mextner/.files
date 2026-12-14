@@ -4,7 +4,6 @@
 # The token lives in a 0600 file under pm's state directory and is never printed or logged.
 [Unit]
 Description=pm ChatGPT control API (loopback, bearer-authenticated; requests only queue approvals)
-Documentation=https://git.hyperide.ai/ultrabricks/pm-cli
 
 [Service]
 Type=simple

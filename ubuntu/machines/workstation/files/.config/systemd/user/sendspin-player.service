@@ -1,0 +1,17 @@
+[Unit]
+Description=Sendspin player "Ubuntu PC" (this PC's speakers as a Music Assistant player)
+# SENDSPIN_URL (ws://<music-assistant-host>:8927/sendspin) and SENDSPIN_SETTINGS_DIR (absolute path) are set in the untracked
+# ~/.config/dotfiles-local/sendspin-player.env.
+Documentation=https://github.com/Sendspin-Protocol/sendspin
+After=network-online.target pipewire.service pipewire-pulse.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/dotfiles-local/sendspin-player.env
+ExecStart=%h/.local/bin/sendspin daemon --name "Ubuntu PC" --url ${SENDSPIN_URL} --audio-device pipewire --settings-dir ${SENDSPIN_SETTINGS_DIR} --disable-mpris
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,5 +1,5 @@
-# /etc findings of the ubuntu-pc scan that no engine module claims. Apt sources are the business of the apt-sources
-# module (machines/ubuntu-pc/coverage.toml); /etc/default/{keyboard,locale} are tracked through system.toml.
+# /etc findings of the workstation scan that no engine module claims. Apt sources are the business of the apt-sources
+# module (machines/workstation/coverage.toml); /etc/default/{keyboard,locale} are tracked through system.toml.
 
 [[coverage]]
 match = ["etc:/etc/default/grub"]

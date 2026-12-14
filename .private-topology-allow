@@ -1,0 +1,2 @@
+# Rig-managed (serena) file whose only hit is the `project.local.yml` file name pattern.
+.serena/.gitignore

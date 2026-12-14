@@ -40,7 +40,7 @@ permissions: {}
 env:
   ENGINE_REPOSITORY: alex-mextner/ubuntu-tweaks
   # The pin needs coverage.d, `coverage --check-profile --online`, the profile's [[finish]] tables and the `disk:` item
-  # scheme that machines/ubuntu-pc/coverage.d/disks.toml matches; bump it only to an engine commit that keeps all four.
+  # scheme that machines/workstation/coverage.d/disks.toml matches; bump it only to an engine commit that keeps all four.
   ENGINE_REF: "58063d86ab32032ca59b7f0e3d04ea305bebd01b"
 
 concurrency:

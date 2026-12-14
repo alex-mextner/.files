@@ -1,6 +1,6 @@
 # Packages every machine of this profile gets (`ubuntu-tweak apply` installs the missing ones, never removes). A comment
 # after a name is its reason. This PC's own additions (drivers, the docker engine, snaps, the credentialsd build deps) are in
-# machines/ubuntu-pc/packages.toml; what a module installs is not repeated here (base-tools: curl git zsh build-essential ...,
+# machines/workstation/packages.toml; what a module installs is not repeated here (base-tools: curl git zsh build-essential ...,
 # clipboard, quicklook, ghostty's fonts-firacode, chatgpt-guardian's xvfb and xauth, sendspin-player's libportaudio2).
 # The apt repositories (tailscale, mozilla, nvidia-container-toolkit, ...) are declared by the apt-sources module in profile.toml.
 
@@ -9,9 +9,9 @@ apt = [
   "vim",           # editor; .vimrc and the vim-plug checkout come from the dotfiles-link module
   "mosh",  # mobile shell for ssh from the phone / IDE. The laptop got `mosh-server` through Homebrew plus a /usr/local/bin symlink so sshd could find it; the apt package installs /usr/bin/mosh-server, no symlink needed
   "playerctl",     # media-inhibit.service follows the players with it
-  "tailscale",     # the tailnet to the ODROID (Home Assistant, Whisper STT, logs) and the phone; repository: apt-sources
+  "tailscale",     # the tailnet to the home server (Home Assistant, Whisper STT, logs) and the phone; repository: apt-sources
   "sqlite3",       # sqlite CLI; rig's tmux-resurrect list restores sqlite3 panes
-  "forgejo-cli",   # `fj` for git.hyperide.ai (rig/config.yaml fj.host; the git credential helper git-credential-fj)
+  "forgejo-cli",   # `fj` for the Forgejo host (rig/config.yaml fj.host; the git credential helper git-credential-fj)
   "cargo",         # provides `cargo` for the cargo list below on a machine without rustup (this PC's ~/.cargo rustup toolchain, installed by passkey-qr for credentialsd, comes first on PATH)
   "rustc",         # cargo's compiler, apt's copy
 ]
@@ -32,8 +32,8 @@ brew = [
 # Tools installed per user (`uv tool install`); the receipts of ~/.local/share/uv/tools say where each came from.
 # hyper-rig (the rig CLI itself) is the rig module's: coverage.d/packages.toml.
 uv = [
-  "hyper-qa @ git+https://git.hyperide.ai/ultrabricks/qa-cli.git",             # the `qa` CLI (rig tools.items.qa); the receipt is the ~/xp/qa-cli checkout, whose origin this is and whose HEAD is pushed
-  "hyper-text-lint @ git+https://git.hyperide.ai/ultrabricks/text-lint.git",   # `text-lint` and `slop-check` (rig tools.items.text-lint); the receipt is the ~/dev/text-lint checkout, same origin rule
+  "hyper-qa @ git+https://git.hyperide.ai/ultrabricks/qa-cli.git",             # topology-ok: package source; the `qa` CLI (rig tools.items.qa); the receipt is the ~/xp/qa-cli checkout, whose origin this is and whose HEAD is pushed
+  "hyper-text-lint @ git+https://git.hyperide.ai/ultrabricks/text-lint.git",   # topology-ok: package source; `text-lint` and `slop-check` (rig tools.items.text-lint); the receipt is the ~/dev/text-lint checkout, same origin rule
   "glances[web]",                  # Glances with its web UI (glances.service is linked, not enabled by apply: issue 58)
   "esphome==2026.9.1",             # ESPHome (the ESP32 Bluetooth proxy and other devices); pinned as on this PC
   "esptool",                       # flashing ESP32 boards (esphome's companion)

@@ -25,7 +25,7 @@ description = "alex personal Ubuntu settings"
 # The dotfiles-link module runs `rig apply commit` after the installer instead.
 [modules.rig]
 enabled = true
-repo = "https://git.hyperide.ai/ultrabricks/rig-cli"
+repo = "https://git.hyperide.ai/ultrabricks/rig-cli"  # topology-ok: package source
 profile_sync = false
 activate = false
 
@@ -69,7 +69,7 @@ enabled = true
 
 # Remote access and safety on every machine (request A7 and the memory-starved laptop's lessons): ssh server for
 # the phone/mosh/IDE, memguard against runaway memory. The PC has 60 GB RAM, so memguard's thresholds are the
-# PC overlay's business (machines/ubuntu-pc/machine.toml), not a reason to switch it off.
+# PC overlay's business (machines/workstation/machine.toml), not a reason to switch it off.
 [modules.ssh-server]
 enabled = true
 [modules.memguard]
@@ -112,7 +112,7 @@ heavy_hook = "~/.omp/agent/hooks/heavy-op-memory-gate.pre-bash.json"
 
 # Files adopted into files/ (and machines/<host>/files/): a hand-written, credential-free config the user owns.
 # `capture` re-reads these (a file the app rewrote shows as `differs`) and scans them for secrets again. In files/
-# but NOT listed on purpose: guardian-connect, tg-remote-test, ha-host-actions.py, odroid-remote-log, omp. The secret
+# but NOT listed on purpose: guardian-connect, tg-remote-test, ha-host-actions.py, home-server-remote-log, omp. The secret
 # scan reads a docker-bridge address, a tailnet host name, an "sk-admin" string compare, a base64-looking URL and a
 # cgroup path as findings; each file was read by hand and holds no credential, but `capture` would refuse its whole
 # commit with them listed.

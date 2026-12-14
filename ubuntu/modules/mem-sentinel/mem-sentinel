@@ -69,7 +69,7 @@ ROOT_ENV = "MEMSENTINEL_MODULE_ROOT"
 CONFIG_ENV = "UBUNTU_TWEAK_MODULE_CONFIG"
 
 DEFAULT_DIR = "~/dev/agent-tools"
-DEFAULT_REPO = "https://git.hyperide.ai/ultrabricks/agent-tools.git"
+DEFAULT_REPO = "https://git.hyperide.ai/ultrabricks/agent-tools.git"  # topology-ok: package source
 DEFAULT_REF = "origin/main"
 OPTION_NAMES = ("dir", "repo", "repo_fallback", "source_dir", "ref", "env")
 RESERVED_ENV = ("USER", "UID")  # the module sets them from the desktop user

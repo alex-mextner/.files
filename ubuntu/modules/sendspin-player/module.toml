@@ -1,5 +1,5 @@
 description = "This PC's speakers as a Music Assistant player: PortAudio, the sendspin client and its user service (unit shipped in the machine overlay)"
-enabled = false   # only machines/ubuntu-pc opts in: the unit file sendspin-ubuntu-pc.service lives in that overlay, another machine needs its own
+enabled = false   # only machines/workstation opts in: the unit file sendspin-player.service lives in that overlay, another machine needs its own
 order = 140       # after rig (100) and the other profile modules
 # the engine has no `requires` key yet (restore requires = ["base-tools", "brew"] when it does): order 140 only runs this
 # module after base-tools (apt) and brew (uv); it does not skip it when one of them failed
@@ -19,10 +19,10 @@ check = ["/bin/sh", "-c", "[ -x \"$HOME/.local/bin/sendspin\" ]"]   # the exact 
 
 [[post]]
 name = "enable"
-description = "enable and start sendspin-ubuntu-pc.service (the unit file is in the ubuntu-pc machine overlay, machines/ubuntu-pc/files/.config/systemd/user/)"
+description = "enable and start sendspin-player.service (the unit file is in the workstation machine overlay, machines/workstation/files/.config/systemd/user/)"
 after = "sendspin-tool"
-run = ["systemctl", "--user", "enable", "--now", "sendspin-ubuntu-pc.service"]
-check = ["systemctl", "--user", "is-enabled", "sendspin-ubuntu-pc.service"]
+run = ["systemctl", "--user", "enable", "--now", "sendspin-player.service"]
+check = ["systemctl", "--user", "is-enabled", "sendspin-player.service"]
 
 [[coverage]]
 match = ["file:~/.local/bin/sendspin"]
@@ -30,6 +30,6 @@ class = "tracked"
 reason = "link made by the `sendspin-tool` post (uv tool install sendspin)"
 
 [[coverage]]
-match = ["unit:sendspin-ubuntu-pc.service"]
+match = ["unit:sendspin-player.service"]
 class = "tracked"
-reason = "the player unit shipped in machines/ubuntu-pc/files and enabled by this module's `enable` post"
+reason = "the player unit shipped in machines/workstation/files and enabled by this module's `enable` post"

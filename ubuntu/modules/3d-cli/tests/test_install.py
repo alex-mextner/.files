@@ -466,7 +466,7 @@ class ThreeDCliInstall(unittest.TestCase):
     def link_retired(self, rel, *, target_exists=False):
         """The layout older applies left: ~/.config/systemd/user/REL -> <dotfiles>/.../files/.config/systemd/user/REL."""
         target = os.path.join(
-            self.home, ".files", "ubuntu", "machines", "ubuntu-pc", "files", ".config", "systemd", "user", rel
+            self.home, ".files", "ubuntu", "machines", "workstation", "files", ".config", "systemd", "user", rel
         )
         if target_exists:
             os.makedirs(os.path.dirname(target), exist_ok=True)

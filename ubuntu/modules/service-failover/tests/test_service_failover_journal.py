@@ -415,8 +415,8 @@ class JournalTest(Base):
     def test_the_error_text_of_a_tool_becomes_one_fixed_phrase(self):
         phrases = {
             "Interactive authentication required.": "permission refused", "Access denied": "permission refused",
-            "Failed to restart foo.service: Unit foo.service not found.": "unit not found", "ssh: connect to host odroidn2 port 22: Connection refused": "host unreachable",
-            "ssh: Could not resolve hostname odroidn2: Name or service not known": "host unreachable", "Connection timed out": "timed out",
+            "Failed to restart foo.service: Unit foo.service not found.": "unit not found", "ssh: connect to host home-server port 22: Connection refused": "host unreachable",
+            "ssh: Could not resolve hostname home-server: Name or service not known": "host unreachable", "Connection timed out": "timed out",
             "Failed to connect to user scope bus via local transport: No medium found": "no bus connection",
             "Failed to restart foo.service: Unit foo.service is masked.": "unit masked", "Job failed. See journalctl.": "reason withheld",
             "foo.service: Start request repeated too quickly.": "start limit refused",
@@ -515,7 +515,7 @@ class JournalTest(Base):
         shim = self.root / "bin" / "ssh"
         shim.write_text('#!/bin/bash\necho "Ubuntu 24.04 LTS"\nwhile [ "$#" -gt 0 ]; do case "$1" in -o) shift 2 ;; -n) shift ;; *) break ;; esac; done\nshift\nexec bash -c "$*"\n')
         shim.chmod(0o755)
-        self.repair("odroidn2:user:foo.service", MANAGERPID="")
+        self.repair("home-server:user:foo.service", MANAGERPID="")
         self.assertIn("systemd: foo.service: Failed with result 'exit-code'.", (self.stub / "brief-sent").read_text())
 
     def test_a_failure_whose_failed_state_was_cleared_keeps_its_exit_status_in_the_summary(self):
@@ -575,13 +575,13 @@ class JournalTest(Base):
     def test_the_journal_is_read_once_as_json_of_this_boot_with_the_few_fields_the_helper_needs(self):
         self.set_state()
         self.repair("foo.service")
-        self.repair("odroidn2:user:bar.service")
+        self.repair("home-server:user:bar.service")
         fields = "-n 50 --no-pager -o json --output-fields=MESSAGE,PRIORITY,_COMM,_EXE,_PID"
         calls = self.calls()
         self.assertEqual(sum(c == f"journalctl --user -b -u foo.service {fields}" for c in calls), 1, calls)   # for the brief AND the notification
-        remote = f"ssh odroidn2 journalctl --user -b -u bar.service {fields.replace(',', chr(92) + ',')}"   # the remote shell gets the words quoted
+        remote = f"ssh home-server journalctl --user -b -u bar.service {fields.replace(',', chr(92) + ',')}"   # the remote shell gets the words quoted
         self.assertEqual(sum(c.startswith(remote) for c in calls), 1, calls)
-        self.assertTrue(any(c.startswith("ssh odroidn2 systemctl show -p MainPID --value") for c in calls), calls)   # the remote user manager's pid
+        self.assertTrue(any(c.startswith("ssh home-server systemctl show -p MainPID --value") for c in calls), calls)   # the remote user manager's pid
 
     def test_the_managers_process_is_the_systemd_user_manager_or_pid_1_for_system_units(self):
         manager_lines = ("2026-11-11T01:00:00+01:00 pc systemd[2103]: foo.service: Failed with result 'exit-code'.\n"
@@ -589,8 +589,8 @@ class JournalTest(Base):
         for inst, env, shown, hidden in (("foo.service", {"MANAGERPID": "2103"}, "Failed with result", "Main process exited"),
                                          ("foo.service", {"MANAGERPID": ""}, "Failed with result", "Main process exited"),      # asked of user@UID.service
                                          ("foo.service", {"MANAGERPID": "7777"}, None, "Failed with result"),
-                                         ("odroidn2:system:foo.service", {}, "Main process exited", "Failed with result"),
-                                         ("odroidn2:user:foo.service", {}, "Failed with result", "Main process exited")):
+                                         ("home-server:system:foo.service", {}, "Main process exited", "Failed with result"),
+                                         ("home-server:user:foo.service", {}, "Failed with result", "Main process exited")):
             with self.subTest(inst=inst, env=env):
                 self.set_state()
                 shutil.rmtree(self.root / "state", ignore_errors=True)
@@ -645,8 +645,8 @@ class JournalTest(Base):
         self.set_state()
         self.repair("foo.service")
         self.assertIn("(`journalctl --user -u foo.service -n 200`)", (self.stub / "brief-sent").read_text())
-        self.repair("odroidn2:system:bar.service")
-        self.assertIn("(`ssh odroidn2 'journalctl -u bar.service -n 200'`)", (self.stub / "brief-sent").read_text())
+        self.repair("home-server:system:bar.service")
+        self.assertIn("(`ssh home-server 'journalctl -u bar.service -n 200'`)", (self.stub / "brief-sent").read_text())
         self.set_state()
         self.repair("systemd-fsck@dev-disk-by\\x2duuid-1.service")
         self.assertIn("-u systemd-fsck@dev-disk-by\\\\x2duuid-1.service -n 200`)", (self.stub / "brief-sent").read_text())

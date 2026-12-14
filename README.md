@@ -66,3 +66,12 @@ machine's `~/.profile`, `~/.bashrc`, `~/.zshrc`, includes `.gitconfig.shared` fr
 and merges `rig/config.yaml` into `~/.config/rig/config.yaml`. Machine-specific files are merged,
 never overwritten; running it twice changes nothing. A private submodule whose repository this machine cannot
 read is reported as a `manual:` step (the script names the owner account) instead of failing.
+
+## Private-topology check
+
+`scripts/check-private-topology.sh` (run in CI by `.github/workflows/private-topology.yml`) fails when a tracked file
+contains a private or tailnet IP address, a `*.local` or tailnet host name, a MAC address or an e-mail address. Real
+machine names go in an untracked local denylist, `~/.config/private-topology/denylist.txt` (one regular expression per
+line), which the script picks up automatically. Use placeholders (`<server-lan-ip>`, `<tailnet-host>`) in docs and
+tests; a line that is generic on purpose carries a `topology-ok` marker, a whole file with such content is listed in
+`.private-topology-allow` with a comment that says why.

@@ -5,13 +5,13 @@ order = 150   # after the other profile modules; it needs only a checkout of age
 # Root module: /usr/local/sbin/mem-sentinel, /etc/systemd/system/mem-sentinel.service (both copied from the checkout's
 # ops/mem-sentinel/), a unit drop-in that names the desktop user and carries the machine's tunables, the log rotation,
 # the service. The code is NOT kept in this repository: the source of truth is agent-tools
-# (https://git.hyperide.ai/ultrabricks/agent-tools, ops/mem-sentinel/). Run through the engine's RootSession by
+# (the agent-tools repository, ops/mem-sentinel/). Run through the engine's RootSession by
 # `ubuntu-tweak apply --commit`; `check` and `plan` need no root and no network.
 #
 # Options ([modules.mem-sentinel] in profile.toml / machine.toml), all optional; see the header of `mem-sentinel`:
 #   dir            the agent-tools checkout            (default ~/dev/agent-tools)
 #   ref            git ref installed from              (default origin/main: a WIP branch of the checkout never reaches root)
-#   repo           clone URL when `dir` is missing     (default https://git.hyperide.ai/ultrabricks/agent-tools.git)
+#   repo           clone URL when `dir` is missing     (default: the agent-tools repository, see `DEFAULT_REPO` in `mem-sentinel`)
 #   repo_fallback  a second clone URL                  (default none: the GitHub copy lags behind and has no ops/mem-sentinel)
 #   source_dir     a directory with mem_sentinel.py and mem-sentinel.service (last resort when no checkout is reachable)
 #   env            table of MEM_SENTINEL_<NAME> tunables for this machine, each validated against the sentinel's own CONFIG

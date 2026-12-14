@@ -1,0 +1,29 @@
+#!/bin/bash
+# Runs on the workstation (systemd --user). Streams the home server kernel log (all levels),
+# userspace warnings and health metrics into $HOME_SERVER_LOG_DIR/home-server-YYYY-MM-DD.log,
+# each line prefixed with the local time. If the home server hangs, this file keeps the
+# last seconds before it, and "=== LINK DOWN" marks when it vanished (ssh
+# keepalive notices within ~15 s). systemd restarts this after every disconnect.
+# Line prefixes: K kernel (dmesg), J journal warning+, M metrics line.
+set -u
+: "${HOME_SERVER_LOG_HOST:?set HOME_SERVER_LOG_HOST (user@host) in ~/.config/dotfiles-local/home-server-remote-log.env}"
+HOST=$HOME_SERVER_LOG_HOST
+OUT=${HOME_SERVER_LOG_DIR:-$HOME/home-server-logs}
+METRICS_LOG=${HOME_SERVER_METRICS_LOG:-/var/log/home-server-health/metrics.log}
+mkdir -p "$OUT"
+find "$OUT" -name 'home-server-*.log' -mtime +30 -delete
+
+stamp() {
+	local line
+	while IFS= read -r line; do
+		printf '%(%F %T)T %s\n' -1 "$line" >> "$OUT/home-server-$(printf '%(%F)T' -1).log"
+	done
+}
+
+echo "=== connecting $HOST" | stamp
+ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$HOST" '
+	dmesg --follow-new --time-format iso | sed -u "s/^/K /" &
+	journalctl -f -n0 -p warning -o short-iso _TRANSPORT=syslog _TRANSPORT=journal _TRANSPORT=stdout | sed -u "s/^/J /" &
+	tail -n0 -F '"$METRICS_LOG"' 2>/dev/null | sed -u "s/^/M /" &
+	wait' 2>&1 | stamp
+echo "=== LINK DOWN: ssh exited ${PIPESTATUS[0]}" | stamp

@@ -9,7 +9,7 @@ manual = "`sudo loginctl enable-linger $USER` once if linger is off (the unit th
 # terminal happened to start tmux first, and nothing relaunched the harness panes while the PC sat at the login
 # screen. rig-cli's `tmux.boot.enabled` cannot be switched on here: `rig status` would then expect a launchd plist
 # that can never exist and the dotfiles-link module would report drift forever. Until rig grows a systemd boot
-# (https://git.hyperide.ai/ultrabricks/rig-cli/issues/755) this module is the Linux boot path.
+# (rig-cli issue 755) this module is the Linux boot path.
 #
 # The autosave timer exists for the same reason, one level down (incident 2026-11-08, no snapshot for 16 days): rig forces
 # `tmux.autosave` off off-macOS, so the only autosave is continuum's own, whose trigger is a token in the global

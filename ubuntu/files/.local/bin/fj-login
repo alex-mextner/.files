@@ -1,10 +1,14 @@
 #!/bin/sh
-# fj-login [HOST] [OWNER/REPO]: one-command Forgejo login for fj AND git over https.
+# fj-login [HOST] [OWNER/REPO]: (HOST defaults to FJ_FALLBACK_HOST without the scheme) one-command Forgejo login for fj AND git over https.
 # Runs the rig-managed `fj auth login` (OAuth, browser redirect to 127.0.0.1:26218) in a way that
 # works from SSH/agent shells too: aims the browser launch at the desktop session, frees the fixed
 # callback port first (a leftover login makes fj panic at src/auth.rs:225), prints the authorize
 # URL as a fallback, and verifies with `fj whoami` + `git ls-remote`.
-host=${1:-git.hyperide.ai}
+host=${1:-${FJ_FALLBACK_HOST#https://}}
+if [ -z "$host" ]; then
+  echo "fj-login: pass the Forgejo host as the first argument or set FJ_FALLBACK_HOST" >&2
+  exit 2
+fi
 repo=${2:-hyperide/glide-infra}
 cd / || exit 1
 
