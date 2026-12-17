@@ -1,0 +1,24 @@
+description = "vscmd: the portable CLI of this repository linked into ~/.local/bin and the hyperide.window-control companion VS Code extension installed from a committed VSIX, so agents can reload the owner's VS Code window and read its diagnostics on Linux (owner order tg#34507)"
+enabled = true
+order = 135   # after the dotfiles modules (110/111) that check out and link this repository; needs only the repository and, for the extension, the VS Code CLI
+manual = "in already-open windows the extension activates after ONE manual reload (Developer: Reload Window); after that agents reload via vscmd themselves. A VS Code CLI that exists but does not run needs fixing (or [modules.vscmd] code_bin). A machine without VS Code needs nothing: the extension step is skipped"
+
+# User level: the installer chmods files of this repository, links ~/.local/bin/vscmd and talks to the user's `code` CLI
+# (--install-extension from the committed VSIX: no network, no npm), so it never runs as root.
+# Options ([modules.vscmd] in profile.toml / machine.toml): code_bin (absolute path of the VS Code CLI).
+[source]
+kind = "system"
+root = false
+install = "install.sh"
+check = "install.sh --check"
+preview = "install.sh --plan"
+
+[[coverage]]
+match = ["file:~/.local/bin/vscmd"]
+class = "tracked"
+reason = "a symlink to <repository>/bin/vscmd made by this module (install.sh); the shim itself is a repository file on PATH through ~/.files/bin, the legacy macOS driver lives in the module's libexec, off PATH"
+
+[[coverage]]
+match = ["file:~/.vscode/extensions/hyperide.window-control-*"]
+class = "tracked"
+reason = "the companion extension installed by this module from the committed VSIX (code --install-extension --force); the version is the one in extension/package.json"
