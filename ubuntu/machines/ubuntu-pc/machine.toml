@@ -277,3 +277,8 @@ enabled = true
 hosts = ["odroidn2"]
 restart_units = ["aisis-dashboard.service"]
 autoheal = true
+
+# memguard: compressed swap in RAM (zram) on this PC, 24 GiB zstd above the swap file (ubuntu-tweaks #282). The swap
+# options of profile.toml's [modules.memguard.swap] stay as they are.
+[modules.memguard]
+zram = true
