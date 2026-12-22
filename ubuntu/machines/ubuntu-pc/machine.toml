@@ -99,8 +99,8 @@ read_only = true
 automount = true
 description = "MacBook backups (USB, APFS)"
 
-# ---- Memory-protection stack of this PC: 62 GB RAM (55 GB of it "user memory" to earlyoom), 32 GB swap file, AMD ----
-# Three layers, the earliest first: mem-sentinel steers the agent session that eats the RAM (25 % available), earlyoom
+# ---- Memory-protection stack of this PC: 62 GB RAM (55 GB of it "user memory" to earlyoom), 56 GiB of swap (24 GiB zram + 32 GB file), AMD ----
+# Three layers over the swap, the earliest first: mem-sentinel steers the agent session that eats the RAM (25 % available), earlyoom
 # ends a process when both RAM and swap are nearly gone, memguard drains swap back into RAM while there is room.
 # The values come from the laptop `home` (48 GB RAM, 44 GB of it user memory, 16 GB swap, a hand-written /etc/default/earlyoom and the sentinel
 # installed by hand) and were re-judged for this machine; each block says what was taken and what was changed.
@@ -113,7 +113,10 @@ description = "MacBook backups (USB, APFS)"
 # to keep running while earlyoom picks a victim, and a higher figure would only act earlier while tens of GB of page
 # cache are still reclaimable. earlyoom acts only when swap is low too, so swap is the first cushion under it.
 mem_percent = 4
-# TAKEN -s 10: 3.2 GB of the 32 GB swap file left. memguard keeps draining the swap file, so it is rarely near this.
+# KEPT -s 10, re-judged with zram: earlyoom counts both devices, so it is 5.6 GiB of 56 GiB. zram has the higher priority
+# and fills first; once it is full this is 5.6 GiB left in the swap file, so earlyoom acts a little EARLIER than the 3.2 GB
+# it meant before. The known gap: with data that compresses badly zram may not fill, its empty part still counts as free
+# swap, and earlyoom can then act late. memguard drains only the swap file, never zram.
 swap_percent = 10
 # TAKEN -r 60: one memory line per minute in the journal. The Ubuntu default is one per hour; the minute trail is what
 # showed how the 11 October thrash developed (the laptop's reason), and it costs 1 440 journal lines a day.
@@ -144,7 +147,9 @@ notify = false
 #                       ~1 minute of warning, scaled with RAM. Kept.
 #   CRIT_AVAIL_PCT 10   (broadcast + desktop notification) = 6.2 GB, still above earlyoom's 2.2 GB. Kept.
 #   GROWTH_GB 4 / 30 s  (a test fan-out) is an absolute signature, independent of RAM. Kept.
-#   TOP_ABS_GB 8, TOP_SHARE_PCT 30, SWAPFREE_PCT 30, PSI_FULL_AVG10 20, cooldowns: absolute or relative, not RAM-bound. Kept.
+#   SWAPFREE_PCT 30     (re-judged with zram) = 16.8 GiB free of 56 GiB: trips when zram is full and about half of the
+#                       swap file is used; the RAM gate above (25 % available) still warns first. Kept.
+#   TOP_ABS_GB 8, TOP_SHARE_PCT 30, PSI_FULL_AVG10 20, cooldowns: absolute or relative, not RAM-bound. Kept.
 [modules.mem-sentinel.env]
 # CHANGED 6 -> 8 GB/min: the laptop's comment is "6 GB/min means the 48 GB box has < 5 min left"; the same remaining time
 # at 62 GB needs 8 GB/min, so a normal build that pulls 6 GB in a minute does not trip the fast-fall alarm here.
@@ -153,6 +158,13 @@ FALL_GB_PER_MIN = 8
 # the same share of 62 GB is 20 GB, rounded up to 24 for the local 3D/vision jobs this PC runs. It counts only while the
 # machine is short of RAM, and a session here (largest omp process seen: 1.2 GB RSS) is nowhere near it.
 SESSION_MAX_GB = 24
+
+# memguard: compressed swap in RAM (zram) on this PC, used before the swap file, so a memory spike is compressed instead of
+# written to disk. Size (min(RAM / 2, 24 GiB)), zstd and priority 100 are the engine's zram-generator.conf. Needs the
+# engine at alex-mextner/ubuntu-tweaks ac26247 or later (an older one rejects the option). The swap options of
+# profile.toml's [modules.memguard.swap] stay as they are.
+[modules.memguard]
+zram = true
 
 # Unattended self-heal: a user timer re-runs `ubuntu-tweak apply --commit --no-sudo` at login and daily
 # (never asks for root; the root remainder waits for an interactive `ubuntu-tweak apply --commit`).
@@ -278,7 +290,3 @@ hosts = ["odroidn2"]
 restart_units = ["aisis-dashboard.service"]
 autoheal = true
 
-# memguard: compressed swap in RAM (zram) on this PC, 24 GiB zstd above the swap file (ubuntu-tweaks #282). The swap
-# options of profile.toml's [modules.memguard.swap] stay as they are.
-[modules.memguard]
-zram = true
