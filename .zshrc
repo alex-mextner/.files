@@ -145,6 +145,12 @@ ZSH_AUTOSUGGEST_USE_ASYNC=1 # async
 bindkey '^[[A' history-substring-search-up
 bindkey '^[[B' history-substring-search-down
 
+# Ctrl-X Ctrl-E: edit the command line in a small separate window. Not VS Code: the snap has a private /tmp and opens zsh's temp file empty.
+autoload -Uz edit-command-line
+zle -N edit-command-line
+bindkey '^X^E' edit-command-line
+(( $+commands[gnome-text-editor] )) && zstyle ':zle:edit-command-line' editor gnome-text-editor --standalone
+
 
 #autoload -U zmv # Mass renaming files with zmv
 
