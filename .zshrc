@@ -145,6 +145,27 @@ ZSH_AUTOSUGGEST_USE_ASYNC=1 # async
 bindkey '^[[A' history-substring-search-up
 bindkey '^[[B' history-substring-search-down
 
+# Ctrl-X Ctrl-E: edit the command line in a small separate window. Not VS Code: the snap has a private /tmp and opens zsh's temp file empty.
+autoload -Uz edit-command-line
+zle -N edit-command-line
+bindkey '^X^E' edit-command-line
+# The window, unless attached over SSH or it fails to open (no display); then $VISUAL or vim, never VS Code.
+# In tmux the pane's own SSH_CONNECTION is stale: read it from the most recently active client, the one typing.
+# The window editor is an absolute path: PATH starts with ./node_modules/.bin.
+_edit-command-line-editor() {
+  local ssh=$SSH_CONNECTION pid window=/usr/bin/gnome-text-editor
+  if [[ -n $TMUX ]] && pid=$(tmux display-message -p '#{client_pid}' 2>/dev/null) && [[ -r /proc/$pid/environ ]]; then
+    ssh=${(M)${(0)"$(</proc/$pid/environ)"}:#SSH_CONNECTION=*}
+  fi
+  if [[ -z $ssh && -x $window ]]; then
+    $window --standalone "$@" 2>/dev/null && return
+  fi
+  local -a editor=("${(@Q)${(z)VISUAL:-${EDITOR:-vim}}}")
+  [[ -z $editor || ${editor[1]:t} == code* ]] && editor=(vim)
+  "${(@)editor}" "$@"
+}
+zstyle ':zle:edit-command-line' editor _edit-command-line-editor
+
 
 #autoload -U zmv # Mass renaming files with zmv
 
