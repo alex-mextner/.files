@@ -149,13 +149,22 @@ bindkey '^[[B' history-substring-search-down
 autoload -Uz edit-command-line
 zle -N edit-command-line
 bindkey '^X^E' edit-command-line
-# Chosen at each key press: the window needs a local graphical session (a tmux pane started at boot has no
-# WAYLAND_DISPLAY, the wayland-0 socket still works); otherwise a terminal editor. Never EDITOR=code.
-zstyle -e ':zle:edit-command-line' editor '
-  if (( $+commands[gnome-text-editor] )) && [[ -z $SSH_CONNECTION && ( -n $WAYLAND_DISPLAY$DISPLAY || -S $XDG_RUNTIME_DIR/wayland-0 ) ]]
-  then reply=(gnome-text-editor --standalone)
-  else reply=(${(z)VISUAL:-vim})
-  fi'
+# The window, unless attached over SSH or it fails to open (no display); then $VISUAL or vim, never VS Code.
+# In tmux the pane's own SSH_CONNECTION is stale: the session environment follows the last attached client.
+_edit-command-line-editor() {
+  local ssh=$SSH_CONNECTION
+  if [[ -n $TMUX ]]; then
+    ssh=$(tmux show-environment SSH_CONNECTION 2>/dev/null)
+    ssh=${ssh:#-*}
+  fi
+  if [[ -z $ssh ]] && (( $+commands[gnome-text-editor] )); then
+    gnome-text-editor --standalone "$@" 2>/dev/null && return
+  fi
+  local -a editor=("${(@Q)${(z)VISUAL:-vim}}")
+  [[ ${editor[1]:t} == code ]] && editor=(vim)
+  "${(@)editor}" "$@"
+}
+zstyle ':zle:edit-command-line' editor _edit-command-line-editor
 
 
 #autoload -U zmv # Mass renaming files with zmv
