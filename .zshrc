@@ -149,7 +149,13 @@ bindkey '^[[B' history-substring-search-down
 autoload -Uz edit-command-line
 zle -N edit-command-line
 bindkey '^X^E' edit-command-line
-(( $+commands[gnome-text-editor] )) && zstyle ':zle:edit-command-line' editor gnome-text-editor --standalone
+# Chosen at each key press: the window needs a local graphical session (a tmux pane started at boot has no
+# WAYLAND_DISPLAY, the wayland-0 socket still works); otherwise a terminal editor. Never EDITOR=code.
+zstyle -e ':zle:edit-command-line' editor '
+  if (( $+commands[gnome-text-editor] )) && [[ -z $SSH_CONNECTION && ( -n $WAYLAND_DISPLAY$DISPLAY || -S $XDG_RUNTIME_DIR/wayland-0 ) ]]
+  then reply=(gnome-text-editor --standalone)
+  else reply=(${(z)VISUAL:-vim})
+  fi'
 
 
 #autoload -U zmv # Mass renaming files with zmv
