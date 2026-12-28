@@ -150,18 +150,18 @@ autoload -Uz edit-command-line
 zle -N edit-command-line
 bindkey '^X^E' edit-command-line
 # The window, unless attached over SSH or it fails to open (no display); then $VISUAL or vim, never VS Code.
-# In tmux the pane's own SSH_CONNECTION is stale: the session environment follows the last attached client.
+# In tmux the pane's own SSH_CONNECTION is stale: read it from the most recently active client, the one typing.
+# The window editor is an absolute path: PATH starts with ./node_modules/.bin.
 _edit-command-line-editor() {
-  local ssh=$SSH_CONNECTION
-  if [[ -n $TMUX ]]; then
-    ssh=$(tmux show-environment SSH_CONNECTION 2>/dev/null)
-    ssh=${ssh:#-*}
+  local ssh=$SSH_CONNECTION pid window=/usr/bin/gnome-text-editor
+  if [[ -n $TMUX ]] && pid=$(tmux display-message -p '#{client_pid}' 2>/dev/null) && [[ -r /proc/$pid/environ ]]; then
+    ssh=${(M)${(0)"$(</proc/$pid/environ)"}:#SSH_CONNECTION=*}
   fi
-  if [[ -z $ssh ]] && (( $+commands[gnome-text-editor] )); then
-    gnome-text-editor --standalone "$@" 2>/dev/null && return
+  if [[ -z $ssh && -x $window ]]; then
+    $window --standalone "$@" 2>/dev/null && return
   fi
-  local -a editor=("${(@Q)${(z)VISUAL:-vim}}")
-  [[ ${editor[1]:t} == code ]] && editor=(vim)
+  local -a editor=("${(@Q)${(z)VISUAL:-${EDITOR:-vim}}}")
+  [[ -z $editor || ${editor[1]:t} == code* ]] && editor=(vim)
   "${(@)editor}" "$@"
 }
 zstyle ':zle:edit-command-line' editor _edit-command-line-editor
