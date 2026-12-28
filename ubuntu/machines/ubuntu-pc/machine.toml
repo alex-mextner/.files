@@ -269,8 +269,9 @@ exclude = ["/org/gnome/shell/extensions/dash-to-dock/dock-position"]
 # AISIS voice stack (profile module aisis, repository alex-mextner/aisis): the Yandex Station adapter and its STT/PM/embed/kit
 # sidecars, dashboard, failover and the CUDA Whisper of this PC. Opt-in: the aisis drop-ins are this PC's (95-pc.conf forces
 # CUDA, backups-mount-gate.conf requires ~/xp to be the backups mount), so no other machine takes the units by default.
+# On hold since 29 Dec 2026 (owner): nothing of AISIS starts on this PC until this is true again.
 [modules.aisis]
-enabled = true
+enabled = false
 require_mount = "~/xp"   # a bind mount of the backups disk: never clone onto the root disk underneath it
 
 # ChatGPT to this PC's local tools (profile module dc-mcp, issue #143): Desktop Commander behind an OAuth proxy and the Cloudflare

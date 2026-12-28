@@ -25,6 +25,5 @@ enable = [
   # GitHub into ~/.local/state/hsw-editor-preview (no local checkout needed). On a new machine the preview start is skipped
   # by its condition (so it shows pending) until the timer's first good build, which starts it. That build needs tailscale
   # logged in (the proxy binds the tailnet address); until then the refresh fails with exit 1 every 30 minutes.
-  "hsw-editor-preview-refresh.timer",
-  "hsw-editor-preview.service",
+  # off since 29 Dec 2026 (owner): "hsw-editor-preview-refresh.timer", "hsw-editor-preview.service"
 ]
