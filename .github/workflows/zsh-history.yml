@@ -1,0 +1,25 @@
+name: zsh history
+on:
+  pull_request:
+    paths: ['.zshrc', 'history.zsh', 'keybindings.zsh', 'tests/*zsh*', '.github/workflows/zsh-history.yml']
+  push:
+    branches: [master]
+    paths: ['.zshrc', 'history.zsh', 'keybindings.zsh', 'tests/*zsh*', '.github/workflows/zsh-history.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - run: zsh -n .zshrc && zsh -n keybindings.zsh && zsh -n history.zsh
+      - run: bash tests/zsh-history.test.sh
+      - run: python3 tests/test_zsh_history_pty.py

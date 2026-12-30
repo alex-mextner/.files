@@ -134,17 +134,6 @@ zplug "zsh-users/zsh-autosuggestions"
 AUTOSUGGESTION_ACCEPT_RIGHT_ARROW=1
 ZSH_AUTOSUGGEST_USE_ASYNC=1 # async
 
-# zsh-history-substring-search
-# bind UP and DOWN arrow keys
-# zmodload zsh/terminfo
-# bindkey "$terminfo[kcuu1]" history-substring-search-up
-# bindkey "$terminfo[kcud1]" history-substring-search-down
-#
-# # bind UP and DOWN arrow keys (compatibility fallback
-# # for Ubuntu 12.04, Fedora 21, and MacOSX 10.9 users)
-bindkey '^[[A' history-substring-search-up
-bindkey '^[[B' history-substring-search-down
-
 # Ctrl-X Ctrl-E: edit the command line in a small separate window. Not VS Code: the snap has a private /tmp and opens zsh's temp file empty.
 autoload -Uz edit-command-line
 zle -N edit-command-line
@@ -184,6 +173,7 @@ zplug "zdharma/fast-syntax-highlighting"
 
 # Then, source plugins and add commands to $PATH
 zplug load #--verbose
+_files_bind_history_arrows
 
 # setopt correct_all # autocorrect commands
 setopt auto_list # automatically list choices on ambiguous completion
