@@ -4,6 +4,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 adapter="$repo/bin/lspb"
 t=$(mktemp -d "${TMPDIR:-/tmp}/lspb-pilot.XXXXXX")
+# macOS TMPDIR can contain a symlink (/var -> /private/var) and a trailing slash.
+t=$(cd "$t" && pwd -P)
 trap 'rm -rf "$t"' EXIT
 export LOG="$t/runtime.log"
 runtime="$t/Hyper App"
@@ -90,8 +92,85 @@ printf '%s\n' 1 --version 1 --doctor > "$t/expected"
 cmp "$t/expected" "$LOG"
 run "version is the alpha runtime version" "$adapter" --version
 grep -Fxq 'HyperIDE App 0.0.1-alpha.2' "$t/out"
+
+# Alpha.2 must refuse newly added operations after a successful version probe.
+for cmd in capabilities check-syntax; do
+  : > "$LOG"
+  legacy_request() {
+    if [[ "$cmd" = check-syntax ]]; then "$adapter" "$cmd" "$src"; else "$adapter" "$cmd"; fi
+  }
+  if legacy_request > "$t/out" 2> "$t/err"; then
+    printf 'FAIL: legacy alpha.2 dispatched %s\n' "$cmd" >&2; exit 1
+  fi
+  printf '%s\n' 1 --version > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  test ! -s "$t/out"
+  grep -q 'alpha.2' "$t/err"
+  printf 'ok: alpha.2 refuses %s after the version probe\n' "$cmd"
+done
+
+alpha3="$t/Hyper alpha.3"
+cat > "$alpha3" <<'SH'
+#!/bin/sh
+printf '%s\n' "$#" "$@" >> "$LOG"
+if [ "$1" = --version ]; then printf '%s\n' 'HyperIDE App 0.0.1-alpha.3'; exit 0; fi
+[ "$1" = lspb ] || exit 99
+shift
+case "$1" in
+  capabilities) printf '%s\n' '{"schema":1,"name":"lspb","mutations":false}';;
+  doctor) printf '%s\n' 'alpha.3 doctor';;
+  ast) printf '%s\n' '{"type":"Program"}';;
+  check-syntax)
+    case "$2" in *bad.tsx) printf '%s\n' 'syntax error' >&2; exit 1 ;; esac
+    ;;
+  format-preview) printf '%s\n' 'export const value = 1;';;
+  serve) cat;;
+  *) exit 99;;
+esac
+SH
+chmod +x "$alpha3"
+export LSPB_HYPER_BIN="$alpha3"
+LSPB_HYPER_SHA256=$(digest "$alpha3")
+for cmd in ast check-syntax format-preview; do
+  : > "$LOG"
+  run "alpha.3 canonical $cmd with literal filename" "$adapter" "$cmd" "$src"
+  printf '%s\n' 1 --version 3 lspb "$cmd" "$src" > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  test "$(digest "$src")" = "$src_hash"
+done
+: > "$LOG"
+printf 'export const = ;\n' > "$t/bad.tsx"
+set +e
+"$adapter" check-syntax "$t/bad.tsx" > "$t/out" 2> "$t/err"
+rc=$?
+set -e
+test "$rc" -eq 1
+test ! -s "$t/out"
+grep -Fxq 'syntax error' "$t/err"
+printf '%s\n' 1 --version 3 lspb check-syntax "$t/bad.tsx" > "$t/expected"
+cmp "$t/expected" "$LOG"
+echo 'ok: alpha.3 forwards syntax checker error status and stderr'
+: > "$LOG"
+run "alpha.3 canonical capabilities" "$adapter" capabilities
+grep -Fq '"mutations":false' "$t/out"
+printf '%s\n' 1 --version 2 lspb capabilities > "$t/expected"
+cmp "$t/expected" "$LOG"
+: > "$LOG"
+run "alpha.3 canonical serve" "$adapter" serve <<< probe
+grep -Fxq probe "$t/out"
+test ! -s "$t/err"
+printf '%s\n' 1 --version 2 lspb serve > "$t/expected"
+cmp "$t/expected" "$LOG"
+: > "$LOG"
+run "alpha.3 canonical doctor (Rig probe compatible)" "$adapter" doctor
+grep -Fxq 'alpha.3 doctor' "$t/out"
+printf '%s\n' 1 --version 2 lspb doctor > "$t/expected"
+cmp "$t/expected" "$LOG"
+run "alpha.3 version" "$adapter" --version
+grep -Fxq 'HyperIDE App 0.0.1-alpha.3' "$t/out"
+
 # A correctly hashed different runtime is not accepted by the compatibility adapter.
-sed 's/0.0.1-alpha.2/0.0.1-alpha.3/' "$runtime" > "$t/new-runtime"
+sed 's/0.0.1-alpha.2/0.0.1-alpha.4/' "$runtime" > "$t/new-runtime"
 chmod +x "$t/new-runtime"
 : > "$LOG"
 if env LSPB_HYPER_BIN="$t/new-runtime" LSPB_HYPER_SHA256="$(digest "$t/new-runtime")" "$adapter" ast "$src" > "$t/out" 2> "$t/err"; then

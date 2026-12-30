@@ -24,8 +24,9 @@ install it): apt packages, GNOME settings and services are the engine's, see [ub
 
 #### LSPB native code tools (opt-in alpha)
 
-The explicit `bin/lspb` adapter exposes only the tested [HyperIDE App alpha.2 worker
-contract](https://git.hyperide.ai/hyperide/hyperide-app/src/tag/v0.0.1-alpha.2/hyper/hyper).
+The explicit `bin/lspb` adapter uses the verified [HyperIDE App alpha.3 native
+LSPB contract](https://git.hyperide.ai/hyperide/hyperide-app/src/commit/4beb8524411e38ef68ccc8e77cc52e24c2587a09/hyper/hyper)
+and retains an exact-version alpha.2 compatibility fallback.
 It does not install or update a binary, replace existing tools, start the editor, or change
 shell startup. The existing dotfiles PATH entry makes it available once this change is installed.
 
@@ -36,16 +37,19 @@ its trusted build record (not a checksum obtained from the same untrusted downlo
 export LSPB_HYPER_BIN="/absolute/path/to/verified/hyper"
 export LSPB_HYPER_SHA256="<expected SHA-256 from the verified artifact>"
 lspb doctor
+lspb capabilities                # alpha.3: machine-readable supported operations
+lspb check-syntax src/App.tsx    # alpha.3: syntax only, not type checking
 lspb ast src/App.tsx             # ESTree JSON on stdout
 lspb format-preview src/App.tsx  # prints only; does not modify the source
 lspb serve                       # stdio TypeScript LSP; launch as a language-server process
 ```
 
 Only the native JavaScript and TypeScript syntax worker and TSB language server in
-`HyperIDE App 0.0.1-alpha.2` are supported. The wrapper is portable to Linux and macOS;
-it **does not** establish a macOS runtime build exists. An unconfigured machine fails
-closed with a diagnostic. New versions must extend the tested compatibility contract
-explicitly (the future native `hyper lspb` dispatch should replace this legacy adapter).
+`HyperIDE App 0.0.1-alpha.2` and `0.0.1-alpha.3` are supported. Alpha.3 dispatches
+directly to `hyper lspb`; alpha.2 lacks `capabilities` and `check-syntax` and reports
+an explicit unsupported-operation error. The wrapper is portable to Linux and macOS;
+it **does not** establish a macOS native runtime build exists. An unconfigured machine
+fails closed with a diagnostic. New versions must extend this tested contract explicitly.
 
 The focused contract tests run without network access: `bash tests/lspb-pilot.test.sh`.
 The CI workflow covers the shell adapter on Linux and macOS using an isolated runtime
