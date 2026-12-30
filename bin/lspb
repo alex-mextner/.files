@@ -1,34 +1,55 @@
 #!/bin/sh
-# Explicit compatibility adapter for the verified HyperIDE App alpha.2 and alpha.3 contracts.
+# Explicit compatibility adapter for the verified HyperIDE App alpha.2 through alpha.5 contracts.
 # Do not fall back to PATH, launch the editor, install anything, or alter source files.
 set -eu
 
 usage() {
     cat <<'HELP'
 Usage:
-  lspb ast FILE              Print an ESTree AST for a JS or TS file
-  lspb check-syntax FILE     Validate syntax without type checking (alpha.3)
-  lspb capabilities          Print the machine-readable capabilities (alpha.3)
-  lspb format-preview FILE   Print formatted source, without writing FILE
+  lspb ast dump FILE         Print an ESTree AST for a JS or TS file
+  lspb check syntax FILE     Validate syntax without type checking (alpha.3+)
+  lspb capabilities          Print the machine-readable capabilities (alpha.3+)
+  lspb format --dry-run FILE Print formatted source, without writing FILE
+  Legacy aliases: ast FILE, check-syntax FILE, check FILE, format-preview FILE
   lspb serve                 Start the TSB language server over stdio
   lspb doctor                Show installed Hyper worker versions
   lspb --version             Show the verified runtime version
 
 Opt-in requires LSPB_HYPER_BIN (an absolute executable path) and
 LSPB_HYPER_SHA256 (the expected digest from a trusted build or manifest).
-The supported runtime versions are exactly 0.0.1-alpha.2 and 0.0.1-alpha.3.
+The supported runtime versions are exactly 0.0.1-alpha.2, alpha.3, alpha.4, and alpha.5.
 HELP
 }
 die() { printf 'lspb: %s\n' "$*" >&2; exit 2; }
 
-# Validate the entire API request before invoking the configured runtime.
+# Normalize only explicit, read-only operations before invoking the runtime.
 case "${1:-}" in
     --help|-h|help) [ "$#" -eq 1 ] || die 'help takes no arguments'; usage; exit 0 ;;
-    ast|format-preview|check-syntax)
+    ast)
+        if [ "$#" -eq 3 ] && [ "$2" = dump ]; then shift; fi
+        [ "$#" -eq 2 ] || die 'usage: lspb ast dump FILE'
+        operation=ast; input="$2" ;;
+    check)
+        if [ "$#" -eq 3 ] && [ "$2" = syntax ]; then shift; fi
+        [ "$#" -eq 2 ] || die 'usage: lspb check syntax FILE'
+        operation=check-syntax; input="$2" ;;
+    format)
+        [ "$#" -eq 3 ] && [ "$2" = --dry-run ] || die 'usage: lspb format --dry-run FILE'
+        operation=format-preview; input="$3" ;;
+    format-preview|check-syntax)
         [ "$#" -eq 2 ] || die "$1 requires exactly one filename"
-        case "$2" in
-            /*) file="$2" ;;
-            *) file="$(pwd -P)/$2" ;;
+        operation="$1"; input="$2" ;;
+    serve|doctor|capabilities|--version)
+        [ "$#" -eq 1 ] || die "$1 takes no arguments"
+        operation="$1" ;;
+    *) die 'unsupported operation; see lspb --help' ;;
+esac
+
+case "$operation" in
+    ast|format-preview|check-syntax)
+        case "$input" in
+            /*) file="$input" ;;
+            *) file="$(pwd -P)/$input" ;;
         esac
         [ -f "$file" ] && [ -r "$file" ] || die "not a readable regular file: $file"
         case "$file" in
@@ -36,10 +57,6 @@ case "${1:-}" in
             *) die 'only JS and TS syntax is supported by this runtime' ;;
         esac
         ;;
-    serve|doctor|capabilities|--version)
-        [ "$#" -eq 1 ] || die "$1 takes no arguments"
-        ;;
-    *) die 'unsupported operation; see lspb --help' ;;
 esac
 
 case "$(uname -s)" in
@@ -70,18 +87,27 @@ fi
 version=$("$runtime" --version) || die 'runtime version probe failed'
 case "$version" in
     'HyperIDE App 0.0.1-alpha.2')
-        case "$1" in
-            ast|format-preview) exec "$runtime" "$1" "$file" ;;
+        case "$operation" in
+            ast|format-preview) exec "$runtime" "$operation" "$file" ;;
             serve) exec "$runtime" --lsp ;;
             doctor) exec "$runtime" --doctor ;;
             --version) printf '%s\n' "$version" ;;
-            capabilities|check-syntax) die "$1 requires alpha.3; not supported by alpha.2" ;;
+            capabilities|check-syntax) die "$operation requires alpha.3; not supported by alpha.2" ;;
         esac
         ;;
     'HyperIDE App 0.0.1-alpha.3')
-        case "$1" in
-            ast|format-preview|check-syntax) exec "$runtime" lspb "$1" "$file" ;;
-            serve|doctor|capabilities) exec "$runtime" lspb "$1" ;;
+        case "$operation" in
+            ast|format-preview|check-syntax) exec "$runtime" lspb "$operation" "$file" ;;
+            serve|doctor|capabilities) exec "$runtime" lspb "$operation" ;;
+            --version) printf '%s\n' "$version" ;;
+        esac
+        ;;
+    'HyperIDE App 0.0.1-alpha.4'|'HyperIDE App 0.0.1-alpha.5')
+        case "$operation" in
+            ast) exec "$runtime" lspb ast dump "$file" ;;
+            format-preview) exec "$runtime" lspb format --dry-run "$file" ;;
+            check-syntax) exec "$runtime" lspb check syntax "$file" ;;
+            serve|doctor|capabilities) exec "$runtime" lspb "$operation" ;;
             --version) printf '%s\n' "$version" ;;
         esac
         ;;

@@ -169,8 +169,106 @@ cmp "$t/expected" "$LOG"
 run "alpha.3 version" "$adapter" --version
 grep -Fxq 'HyperIDE App 0.0.1-alpha.3' "$t/out"
 
+# Short CLI aliases are explicitly read-only and still validate before dispatch.
+reject "format with write intent" "$adapter" format --write "$src"
+reject "format without dry-run" "$adapter" format "$src"
+reject "format with trailing arguments" "$adapter" format --dry-run "$src" --write
+reject "AST query not implemented" "$adapter" ast query "$src"
+reject "semantic lint not implemented" "$adapter" lint "$src"
+reject "check with invalid subcommand" "$adapter" check types "$src"
+reject "check with unsupported JSON" "$adapter" check syntax "$t/input.json"
+
+# Old runtimes still work through the short aliases with the old dispatch contract.
+: > "$LOG"
+run "alpha.3 short AST uses legacy dispatch" "$adapter" ast dump "$src"
+printf '%s\n' 1 --version 3 lspb ast "$src" > "$t/expected"
+cmp "$t/expected" "$LOG"
+: > "$LOG"
+run "alpha.3 short formatter uses preview dispatch" "$adapter" format --dry-run "$src"
+printf '%s\n' 1 --version 3 lspb format-preview "$src" > "$t/expected"
+cmp "$t/expected" "$LOG"
+: > "$LOG"
+run "alpha.3 short check uses legacy dispatch" "$adapter" check syntax "$src"
+printf '%s\n' 1 --version 3 lspb check-syntax "$src" > "$t/expected"
+cmp "$t/expected" "$LOG"
+
+for version in 4 5; do
+  modern="$t/Hyper alpha.$version"
+  cat > "$modern" <<'SH'
+#!/bin/sh
+printf '%s\n' "$#" "$@" >> "$LOG"
+if [ "$1" = --version ]; then printf '%s\n' 'HyperIDE App 0.0.1-alpha.VERSION'; exit 0; fi
+[ "$1" = lspb ] || exit 99
+shift
+case "$1 $2" in
+  'ast dump') printf '%s\n' '{"type":"Program"}';;
+  'check syntax') case "$3" in *bad.tsx) printf '%s\n' 'syntax error' >&2; exit 1 ;; esac;;
+  'format --dry-run') printf '%s\n' 'export const value = 1;';;
+  'capabilities ') printf '%s\n' '{"schema":1,"name":"lspb","mutations":false}';;
+  'doctor ') printf '%s\n' 'modern doctor';;
+  'serve ') cat;;
+  *) exit 99;;
+esac
+SH
+  sed "s/alpha.VERSION/alpha.$version/" "$modern" > "$modern.tmp"
+  mv "$modern.tmp" "$modern"
+  chmod +x "$modern"
+  export LSPB_HYPER_BIN="$modern"
+  LSPB_HYPER_SHA256=$(digest "$modern")
+  : > "$LOG"
+  run "alpha.$version AST dump" "$adapter" ast dump "$src"
+  printf '%s\n' 1 --version 4 lspb ast dump "$src" > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version AST legacy alias" "$adapter" ast "$src"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version check syntax" "$adapter" check syntax "$src"
+  printf '%s\n' 1 --version 4 lspb check syntax "$src" > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version check legacy alias" "$adapter" check-syntax "$src"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version check short alias" "$adapter" check "$src"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version format dry-run" "$adapter" format --dry-run "$src"
+  printf '%s\n' 1 --version 4 lspb format --dry-run "$src" > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version format legacy alias" "$adapter" format-preview "$src"
+  cmp "$t/expected" "$LOG"
+  test "$(digest "$src")" = "$src_hash"
+  : > "$LOG"
+  run "alpha.$version capabilities" "$adapter" capabilities
+  grep -Fq '"mutations":false' "$t/out"
+  printf '%s\n' 1 --version 2 lspb capabilities > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version doctor" "$adapter" doctor
+  printf '%s\n' 1 --version 2 lspb doctor > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  run "alpha.$version serve" "$adapter" serve <<< probe
+  grep -Fxq probe "$t/out"
+  printf '%s\n' 1 --version 2 lspb serve > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  : > "$LOG"
+  set +e
+  "$adapter" check syntax "$t/bad.tsx" > "$t/out" 2> "$t/err"
+  rc=$?
+  set -e
+  test "$rc" -eq 1
+  test ! -s "$t/out"
+  grep -Fxq 'syntax error' "$t/err"
+  printf '%s\n' 1 --version 4 lspb check syntax "$t/bad.tsx" > "$t/expected"
+  cmp "$t/expected" "$LOG"
+  echo "ok: alpha.$version forwards syntax error status and stderr"
+done
+
 # A correctly hashed different runtime is not accepted by the compatibility adapter.
-sed 's/0.0.1-alpha.2/0.0.1-alpha.4/' "$runtime" > "$t/new-runtime"
+sed 's/0.0.1-alpha.2/0.0.1-alpha.6/' "$runtime" > "$t/new-runtime"
 chmod +x "$t/new-runtime"
 : > "$LOG"
 if env LSPB_HYPER_BIN="$t/new-runtime" LSPB_HYPER_SHA256="$(digest "$t/new-runtime")" "$adapter" ast "$src" > "$t/out" 2> "$t/err"; then
