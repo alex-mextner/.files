@@ -290,3 +290,7 @@ hosts = ["odroidn2"]
 restart_units = ["aisis-dashboard.service"]
 autoheal = true
 
+
+# Controlled Blood CLI pilot: distinct names only, standard tools stay as they are.
+[modules.blood-cli-pilot]
+enabled = true
