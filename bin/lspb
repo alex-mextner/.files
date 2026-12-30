@@ -1,0 +1,77 @@
+#!/bin/sh
+# Explicit compatibility adapter for the verified HyperIDE App alpha.2 contract.
+# Do not fall back to PATH, launch the editor, install anything, or alter source files.
+set -eu
+
+usage() {
+    cat <<'HELP'
+Usage:
+  lspb ast FILE              Print an ESTree AST for a JS or TS file
+  lspb format-preview FILE   Print formatted source, without writing FILE
+  lspb serve                 Start the TSB language server over stdio
+  lspb doctor                Show installed Hyper worker versions
+  lspb --version             Show the verified runtime version
+
+Opt-in requires LSPB_HYPER_BIN (an absolute executable path) and
+LSPB_HYPER_SHA256 (the expected digest from a trusted build or manifest).
+The current compatibility adapter accepts HyperIDE App 0.0.1-alpha.2 only.
+HELP
+}
+die() { printf 'lspb: %s\n' "$*" >&2; exit 2; }
+
+# Validate the entire API request before invoking the configured runtime.
+case "${1:-}" in
+    --help|-h|help) [ "$#" -eq 1 ] || die 'help takes no arguments'; usage; exit 0 ;;
+    ast|format-preview)
+        [ "$#" -eq 2 ] || die "$1 requires exactly one filename"
+        case "$2" in
+            /*) file="$2" ;;
+            *) file="$(pwd -P)/$2" ;;
+        esac
+        [ -f "$file" ] && [ -r "$file" ] || die "not a readable regular file: $file"
+        case "$file" in
+            *.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.mts|*.cts) ;;
+            *) die 'only JS and TS syntax is supported by this runtime' ;;
+        esac
+        ;;
+    serve|doctor|--version)
+        [ "$#" -eq 1 ] || die "$1 takes no arguments"
+        ;;
+    *) die 'unsupported operation; see lspb --help' ;;
+esac
+
+case "$(uname -s)" in
+    Linux|Darwin) ;;
+    *) die 'this adapter requires Linux or macOS and a matching runtime' ;;
+esac
+runtime="${LSPB_HYPER_BIN:-}"
+case "$runtime" in
+    /*) ;;
+    *) die 'set LSPB_HYPER_BIN to the absolute path of a trusted Hyper executable' ;;
+esac
+[ -f "$runtime" ] && [ -x "$runtime" ] && [ -r "$runtime" ] ||
+    die "not a readable executable: $runtime"
+expected="${LSPB_HYPER_SHA256:-}"
+[ "${#expected}" -eq 64 ] || die 'set LSPB_HYPER_SHA256 to its expected 64-digit SHA-256 digest'
+case "$expected" in *[!0123456789abcdefABCDEF]*) die 'LSPB_HYPER_SHA256 must be hexadecimal' ;; esac
+expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')
+# Hash stdin so filenames with whitespace, newlines or special characters never affect parsing.
+if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum < "$runtime") || die 'cannot hash the configured executable'
+elif command -v shasum >/dev/null 2>&1; then
+    digest=$(shasum -a 256 < "$runtime") || die 'cannot hash the configured executable'
+else
+    die 'install sha256sum or shasum to verify the configured executable'
+fi
+[ "${digest%% *}" = "$expected" ] || die 'runtime SHA-256 does not match the configured digest'
+# This legacy dispatch must not inadvertently invoke a differently-versioned program.
+version=$("$runtime" --version) || die 'runtime version probe failed'
+[ "$version" = 'HyperIDE App 0.0.1-alpha.2' ] ||
+    die "unsupported runtime version: $version"
+
+case "$1" in
+    ast|format-preview) exec "$runtime" "$1" "$file" ;;
+    serve) exec "$runtime" --lsp ;;
+    doctor) exec "$runtime" --doctor ;;
+    --version) printf '%s\n' "$version" ;;
+esac

@@ -22,6 +22,36 @@ install it): apt packages, GNOME settings and services are the engine's, see [ub
 | `~/.zshenv` | every zsh, also `ssh host cmd` | not in this repository: the engine links only the three files above |
 
 
+#### LSPB native code tools (opt-in alpha)
+
+The explicit `bin/lspb` adapter exposes only the tested [HyperIDE App alpha.2 worker
+contract](https://git.hyperide.ai/hyperide/hyperide-app/src/tag/v0.0.1-alpha.2/hyper/hyper).
+It does not install or update a binary, replace existing tools, start the editor, or change
+shell startup. The existing dotfiles PATH entry makes it available once this change is installed.
+
+Configure the absolute path to a locally verified executable and the expected SHA-256 from
+its trusted build record (not a checksum obtained from the same untrusted download):
+
+```sh
+export LSPB_HYPER_BIN="/absolute/path/to/verified/hyper"
+export LSPB_HYPER_SHA256="<expected SHA-256 from the verified artifact>"
+lspb doctor
+lspb ast src/App.tsx             # ESTree JSON on stdout
+lspb format-preview src/App.tsx  # prints only; does not modify the source
+lspb serve                       # stdio TypeScript LSP; launch as a language-server process
+```
+
+Only the native JavaScript and TypeScript syntax worker and TSB language server in
+`HyperIDE App 0.0.1-alpha.2` are supported. The wrapper is portable to Linux and macOS;
+it **does not** establish a macOS runtime build exists. An unconfigured machine fails
+closed with a diagnostic. New versions must extend the tested compatibility contract
+explicitly (the future native `hyper lspb` dispatch should replace this legacy adapter).
+
+The focused contract tests run without network access: `bash tests/lspb-pilot.test.sh`.
+The CI workflow covers the shell adapter on Linux and macOS using an isolated runtime
+fixture. Native parsing, semantic correctness, throughput and release gates belong in
+HyperIDE App CI and are not covered by these shell tests.
+
 #### Fancy Gallery
 
 <br/>**PS1 version 1**:
