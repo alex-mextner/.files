@@ -192,7 +192,7 @@ run "alpha.3 short check uses legacy dispatch" "$adapter" check syntax "$src"
 printf '%s\n' 1 --version 3 lspb check-syntax "$src" > "$t/expected"
 cmp "$t/expected" "$LOG"
 
-for version in 4 5; do
+for version in 4 5 6; do
   modern="$t/Hyper alpha.$version"
   cat > "$modern" <<'SH'
 #!/bin/sh
@@ -268,7 +268,7 @@ SH
 done
 
 # A correctly hashed different runtime is not accepted by the compatibility adapter.
-sed 's/0.0.1-alpha.2/0.0.1-alpha.6/' "$runtime" > "$t/new-runtime"
+sed 's/0.0.1-alpha.2/0.0.1-alpha.7/' "$runtime" > "$t/new-runtime"
 chmod +x "$t/new-runtime"
 : > "$LOG"
 if env LSPB_HYPER_BIN="$t/new-runtime" LSPB_HYPER_SHA256="$(digest "$t/new-runtime")" "$adapter" ast "$src" > "$t/out" 2> "$t/err"; then
