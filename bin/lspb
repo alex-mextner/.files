@@ -1,5 +1,5 @@
 #!/bin/sh
-# Explicit compatibility adapter for the verified HyperIDE App alpha.2 through alpha.6 contracts.
+# Explicit compatibility adapter for the verified HyperIDE App alpha.2 through alpha.10 contracts.
 # Do not fall back to PATH, launch the editor, install anything, or alter source files.
 set -eu
 
@@ -17,7 +17,7 @@ Usage:
 
 Opt-in requires LSPB_HYPER_BIN (an absolute executable path) and
 LSPB_HYPER_SHA256 (the expected digest from a trusted build or manifest).
-The supported runtime versions are exactly 0.0.1-alpha.2, alpha.3, alpha.4, alpha.5, and alpha.6.
+The supported runtime versions are exactly 0.0.1-alpha.2 through alpha.10.
 HELP
 }
 die() { printf 'lspb: %s\n' "$*" >&2; exit 2; }
@@ -102,7 +102,7 @@ case "$version" in
             --version) printf '%s\n' "$version" ;;
         esac
         ;;
-    'HyperIDE App 0.0.1-alpha.4'|'HyperIDE App 0.0.1-alpha.5'|'HyperIDE App 0.0.1-alpha.6')
+    'HyperIDE App 0.0.1-alpha.4'|'HyperIDE App 0.0.1-alpha.5'|'HyperIDE App 0.0.1-alpha.6'|'HyperIDE App 0.0.1-alpha.7'|'HyperIDE App 0.0.1-alpha.8'|'HyperIDE App 0.0.1-alpha.9'|'HyperIDE App 0.0.1-alpha.10')
         case "$operation" in
             ast) exec "$runtime" lspb ast dump "$file" ;;
             format-preview) exec "$runtime" lspb format --dry-run "$file" ;;

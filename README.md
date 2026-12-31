@@ -45,7 +45,7 @@ lspb serve                       # stdio TypeScript LSP; launch as a language-se
 ```
 
 Only the native JavaScript and TypeScript syntax worker and TSB language server in
-`HyperIDE App 0.0.1-alpha.2` and `0.0.1-alpha.3` are supported. Alpha.3 dispatches
+`HyperIDE App 0.0.1-alpha.2` through `0.0.1-alpha.10` are supported. Alpha.3 and later dispatch
 directly to `hyper lspb`; alpha.2 lacks `capabilities` and `check-syntax` and reports
 an explicit unsupported-operation error. The wrapper is portable to Linux and macOS;
 it **does not** establish a macOS native runtime build exists. An unconfigured machine
