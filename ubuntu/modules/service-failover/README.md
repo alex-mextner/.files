@@ -93,13 +93,16 @@ started with `FINALGATE_DISABLE=1`: the final-report stop gate would otherwise m
 ### Waiting for the owner
 
 A session that needs a step only the owner can take writes the message to a file and runs
-`service-failover-repair --ask-owner INSTANCE MESSAGE_FILE`, which sends it with `tg --tag report` into the module's own
+`service-failover-repair --ask-owner INSTANCE MESSAGE_FILE`, which, only if a query just before shows the unit down
+(failed, restart-looping, or stopped without a run that ended well; a starting or reloading unit is not), sends it with `tg --tag report` into the module's own
 Telegram topic (code `SVCOWN`, created on the first send; a unit's run has no session and `tg` refuses a send without a
 topic). Only a send that `tg` confirms (exit 0 and an `OK` line, or exit 75: queued in its outbox) makes the record `~/.local/state/service-failover/owner/<key>.<crc>.wait`: "waiting for
 the owner for this unit". While it exists, a failed unit is left alone (no first aid, no repair
 session), so the message ends with the command that starts the unit, and a second `--ask-owner` sends nothing. A send that
 got no answer may have reached him and is not repeated for `NOTIFY_MIN` minutes. A message that was not sent stays in `<key>.<crc>.ask`, the scan retries it every 5 minutes,
-and sessions are not held back by it. The scan ends the wait by itself (`--owner-waits`) when the unit is healthy: a
+and sessions are not held back by it. The whole pass over the records has one `NOTIFY_TIMEOUT` seconds, queries
+included, and starts with the record checked longest ago. A host that does not answer keeps its message unsent for an hour, then it is sent
+all the same. The scan ends the wait by itself (`--owner-waits`) when the unit is healthy: a
 run that ended well at once, a running service when the same run is still up 5 minutes later. A host that does not answer
 ends nothing, and a failure cleared with `reset-failed` keeps the wait while the crash's status shows.
 A later failure is then repaired as usual. A ticket note saying he was told counts for nothing. To end a wait by hand,
@@ -210,8 +213,8 @@ the notification and the prompt, not the model provider).
 
 The odroid has no omp, no `tg` and no launcher, and no ssh key to the PC. `OnFailure=` there could not start a
 session, so the odroid gets only the restart backoff (`--restart-only`), and the PC's scan reads its failed units over
-ssh every 5 minutes. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`. It has no sudo
-there: whatever needs root goes into a ticket with the exact command.
+ssh every 5 minutes, without sudo. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`; for a fix
+that needs root its brief names `ssh root@odroidn2` and allows a night reboot (owner, 2026-12-31).
 
 ## Install
 
