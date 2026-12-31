@@ -7,6 +7,7 @@ harness.py, the journal helper and redaction tests in test_service_failover_jour
 """
 import fcntl
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -660,6 +661,24 @@ class RepairTest(Base):
         self.set_state(vendor)
         self.assertIn("already launched", self.repair("odroidn2:system:vendor.service").stdout)
         self.assertEqual(len(self.launches()), 2)
+
+    def test_only_a_brief_about_the_odroid_says_root_works_there_and_a_night_reboot_is_allowed(self):
+        self.set_state()
+        self.repair("odroidn2:system:foo.service")
+        brief = (self.stub / "brief-sent").read_text()
+        for needle in ("ssh root@odroidn2", "shutdown -r 05:30", "root: not one of them on this host"):
+            self.assertIn(needle, brief)
+        self.repair("bar.service")
+        brief = (self.stub / "brief-sent").read_text()
+        self.assertNotIn("root@", brief)
+        self.assertIn("no sudo is available to you", brief)
+
+    def test_a_local_unit_named_like_a_remote_instance_stays_local(self):
+        self.set_state()
+        (self.stub / "local-odroidn2:system:foo.service").write_text("")
+        self.repair("odroidn2:system:foo.service")
+        self.assertNotIn("root@", (self.stub / "brief-sent").read_text())
+        self.assertFalse([c for c in self.calls() if c.startswith("ssh ")])
 
     def test_the_repair_session_owes_the_owner_no_final_report(self):
         self.set_state()
@@ -1335,6 +1354,90 @@ class OwnerWaitTest(Base):
         self.scan()
         (self.stub / "show-fails").unlink()
         self.assert_session(False)
+
+
+    def test_a_unit_that_recovered_gets_no_message_and_the_scan_sends_it_if_it_is_down_again(self):
+        self.set_state("InvocationID=run-1\nActiveState=active\nSubState=running\nResult=success\n")
+        result = self.ask()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not down now", result.stdout)
+        self.assertEqual(self.owner_sends(), [])
+        self.set_state()
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+        self.assertEqual((self.stub / "tg-agent").read_text(), "service-failover\n")  # the retry passes tg's gates too
+
+    def test_a_restart_loop_caught_running_is_down_and_a_unit_that_is_starting_or_reloading_is_not(self):
+        for state in ("ActiveState=activating\nSubState=start\n", "ActiveState=reloading\nSubState=reload\n"):
+            self.set_state("InvocationID=run-1\nResult=success\n" + state)
+            self.assertEqual(self.ask().returncode, 1)
+            self.scan()
+        self.assertEqual(self.owner_sends(), [])
+        self.set_state("InvocationID=run-9\nActiveState=active\nSubState=running\nResult=success\nNRestarts=12\n")
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_message_held_for_a_looping_unit_is_dropped_once_one_run_stays_up(self):
+        self.set_state("InvocationID=run-9\nActiveState=active\nSubState=running\nResult=success\nNRestarts=12\n")
+        (self.stub / "tg-down").write_text("")
+        self.assertEqual(self.ask().returncode, 1)
+        (self.stub / "tg-down").unlink()
+        self.stay_up()
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])
+        self.assertEqual(list((self.root / "state" / "owner").glob("*.ask")), [])
+
+    def test_a_host_silent_for_an_hour_gets_its_message_sent(self):
+        (self.stub / "show-fails").write_text("")
+        self.ask()
+        for silent in (self.root / "state" / "owner").glob("*.silent"):
+            then = time.time() - 3700
+            os.utime(silent, (then, then))
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_host_that_does_not_answer_gets_no_message_until_it_shows_the_unit_down(self):
+        (self.stub / "show-fails").write_text("")
+        self.assertEqual(self.ask().returncode, 1)
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])
+        (self.stub / "show-fails").unlink()
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_failure_first_aid_cleared_without_starting_anything_is_still_asked_about(self):
+        self.repair("foo.service")  # its first aid restarts it: another run, which fails too
+        run = re.search(r"InvocationID=(run-\d+)", (self.stub / "state").read_text()).group(1)
+        self.set_state(f"InvocationID={run}\nActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\n")
+        self.assertEqual(self.ask().returncode, 0)
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_text_the_scan_has_refused_lets_the_next_repair_run_write_it_anew(self):
+        self.env["SERVICE_FAILOVER_COOLDOWN_MIN"] = "720"
+        self.assert_session(True)
+        self.assert_session(False)
+        (self.stub / "tg-down").write_text("")
+        self.ask()
+        (self.stub / "tg-down").unlink()
+        (self.stub / "tg-exit").write_text("10")
+        self.scan()
+        (self.stub / "tg-exit").unlink()
+        self.assertTrue(self.recheck_marker("foo.service").exists())  # the scan asks for a run even if it does not list the unit
+        self.assert_session(True)
+        self.assert_session(False)
+
+    def test_hanging_queries_keep_the_pass_within_its_budget_and_the_others_get_their_turn(self):
+        for unit in ("a.service", "b.service", "c.service"):
+            self.repair("--ask-owner", unit, str(self.message))
+        self.set_state("InvocationID=run-1\nActiveState=inactive\nSubState=dead\nResult=success\n")
+        for unit in ("a.service", "b.service"):
+            (self.stub / f"hang-{unit}").write_text("")
+        self.env["SERVICE_FAILOVER_NOTIFY_TIMEOUT"] = "3"
+        for _ in range(4):
+            began = time.monotonic()
+            self.assertEqual(self.repair("--owner-waits").returncode, 0)
+            self.assertLess(time.monotonic() - began, 7)
+        self.assertEqual(sorted(p.name.split(".")[0] for p in (self.root / "state" / "owner").glob("*.wait")), ["a", "b"])
 
 
 class ScanTest(Base):

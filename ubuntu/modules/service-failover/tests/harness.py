@@ -26,6 +26,7 @@ scope=system
 [ "$1" = --no-ask-password ] && shift
 case "$1" in
   daemon-reload) exit 0 ;;
+  cat) [ -e "$STUB/local-${!#}" ]; exit ;;    # a unit of this host, by name
   show-environment) [ -e "$STUB/env" ] && cat "$STUB/env"; exit 0 ;;
   unset-environment) rm -f "$STUB/env" ;;
   is-enabled)
@@ -69,6 +70,7 @@ case "$1" in
       if [ -e "$STUB/instance-state" ]; then cat "$STUB/instance-state"; fi; exit 0
     fi
     if [ "$2" = -p ] && [ "$3" = NRestarts ]; then cat "$STUB/nrestarts-${5}" 2>/dev/null || echo 0; exit 0; fi
+    [ -e "$STUB/hang-${!#}" ] && exec sleep 30    # a query of this unit that never comes back
     cat "$STUB/state" ;;
   list-units)
     [ -e "$STUB/list-fails" ] && { echo "Failed to connect to user scope bus" >&2; exit 1; }
@@ -209,6 +211,7 @@ text="$*"
 [ "${!#}" = - ] && text="$text $(cat)"    # `tg ... -`: the body comes from stdin
 printf '%s' "$text" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "tg: Bad Request: text must be encoded in UTF-8" >&2; exit 1; }
 printf '%s\n' "$text" >> "$STUB/tg"
+echo "${TG_AGENT-unset}" > "$STUB/tg-agent"
 echo "OK tg#1"
 """
 # wireplumber.service on 2026-11-11 01:36:49: a distribution unit, refused its next start after five fast restarts.
@@ -251,7 +254,8 @@ class Base(unittest.TestCase):
         self.notify_send = self.root / "notify-send"
         self.notify_send.write_text(NOTIFY_SEND)
         self.notify_send.chmod(0o755)
-        inherited = {k: v for k, v in os.environ.items() if not k.startswith("SERVICE_FAILOVER_")}
+        # (TG_AGENT: an agent running the tests exports it, and the test that the script sets it would prove nothing)
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith("SERVICE_FAILOVER_") and k != "TG_AGENT"}
         self.env = {**inherited, "PATH": f"{self.bin}:{os.environ['PATH']}", "STUB": str(self.stub), "HOME": str(self.root / "home"),
                     "SERVICE_FAILOVER_STATE": str(self.root / "state"), "SERVICE_FAILOVER_LAUNCHER": str(launcher),
                     "SERVICE_FAILOVER_TG": str(self.bin / "tg"),
