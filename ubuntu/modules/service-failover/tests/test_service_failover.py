@@ -661,6 +661,28 @@ class RepairTest(Base):
         self.assertIn("already launched", self.repair("odroidn2:system:vendor.service").stdout)
         self.assertEqual(len(self.launches()), 2)
 
+    def test_only_a_brief_about_the_odroid_says_what_the_owner_allows_and_turned_off_there(self):
+        self.set_state()
+        self.repair("odroidn2:system:foo.service")
+        brief = (self.stub / "brief-sent").read_text()
+        for needle in ("ssh root@odroidn2", "odroid-night-reboot", "05:30", "ha-airplay-recycle.timer", "root: not one of them while",
+                       "--ask-owner odroidn2:system:foo.service FILE"):
+            self.assertIn(needle, brief)
+        self.repair("bar.service")
+        brief = (self.stub / "brief-sent").read_text()
+        for needle in ("root@", "AirPlay"):
+            self.assertNotIn(needle, brief)
+        self.assertIn("no sudo is available to you", brief)
+
+    def test_airplay_turned_off_on_the_odroid_is_neither_restarted_nor_repaired(self):
+        self.set_state(FAILED_STATE.replace("UnitFileState=enabled", "UnitFileState=disabled"))
+        self.repair("odroidn2:system:ha-airplay.service")
+        self.assertEqual(self.launches(), [])
+        self.assertFalse([c for c in self.calls() if " restart " in c])
+        self.set_state()  # turned on again: repaired like any unit
+        self.repair("odroidn2:system:ha-airplay.service")
+        self.assertEqual(len(self.launches()), 1)
+
     def test_the_repair_session_owes_the_owner_no_final_report(self):
         self.set_state()
         self.repair("foo.service", FINALGATE_DISABLE="")

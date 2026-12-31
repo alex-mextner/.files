@@ -210,8 +210,9 @@ the notification and the prompt, not the model provider).
 
 The odroid has no omp, no `tg` and no launcher, and no ssh key to the PC. `OnFailure=` there could not start a
 session, so the odroid gets only the restart backoff (`--restart-only`), and the PC's scan reads its failed units over
-ssh every 5 minutes. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`. It has no sudo
-there: whatever needs root goes into a ticket with the exact command.
+ssh every 5 minutes, without sudo. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`; for a fix
+that needs root its brief names `ssh root@odroidn2`, allows a night reboot and says that AirPlay is off on purpose
+(owner, 2026-12-31).
 
 ## Install
 
