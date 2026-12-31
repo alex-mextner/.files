@@ -661,6 +661,12 @@ class RepairTest(Base):
         self.assertIn("already launched", self.repair("odroidn2:system:vendor.service").stdout)
         self.assertEqual(len(self.launches()), 2)
 
+    def test_the_repair_session_owes_the_owner_no_final_report(self):
+        self.set_state()
+        self.repair("foo.service", FINALGATE_DISABLE="")
+        self.assertEqual((self.stub / "launcher-finalgate").read_text(), "1\n")
+        self.assertIn("Send him nothing else", (self.stub / "brief-sent").read_text())
+
     def test_escaped_unit_names_are_accepted(self):
         self.set_state()
         self.repair("systemd-fsck@dev-disk-by\\x2duuid-1.service")

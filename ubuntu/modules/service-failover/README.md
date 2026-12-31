@@ -85,6 +85,11 @@ within 5 minutes, unless it is older than `NOTIFY_MIN` (it would announce, hours
 it is dropped). Runs overlap (one repair instance per failed unit, plus the scan), so a delivery first claims a message by renaming it to
 `NAME.sending.PID`: one run delivers it, the others skip it. A unit that first aid brings back is not announced.
 
+### What the repair session may tell the owner
+
+Nothing, except the one report about a step only he can take, unless the ticket shows he already got it. The session is
+started with `FINALGATE_DISABLE=1`: the final-report stop gate would otherwise make it send `tg final` to him.
+
 ### Where the notice goes: the journal, and Telegram for what no session will fix
 
 The notices are for agents, not for the owner's desktop: the owner ordered the desktop pop-ups gone (2026-11-19,

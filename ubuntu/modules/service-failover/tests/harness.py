@@ -134,6 +134,7 @@ exec bash -c "$*"
 LAUNCHER = r"""#!/bin/bash
 echo "launcher $1 $3" >> "$STUB/calls"
 cp "$2" "$STUB/brief-sent"
+echo "${FINALGATE_DISABLE-unset}" > "$STUB/launcher-finalgate"
 """
 # docker keeps each container in $STUB/containers/NAME as `id|project|compose file|image|running` (absent = no container).
 # $STUB/no-docker: the daemon is not reachable; $STUB/up-fails a `compose up` that fails, $STUB/wait-fails one whose
