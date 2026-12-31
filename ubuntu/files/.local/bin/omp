@@ -53,12 +53,20 @@ fi
 MEM_MAX="${OMP_MEM_MAX:-53%}"
 POLICY=(-p OOMPolicy=continue)
 probe() {
-    systemd-run --user --scope --quiet --slice=omp.slice -p MemoryMax="$MEM_MAX" "$@" -- true >/dev/null 2>&1
+    systemd-run --user --scope --quiet --slice=omp.slice -p MemoryMax="$MEM_MAX" "$@" -- true
 }
-# A scope takes OOMPolicy= from systemd 253 on: an older one keeps the memory
-# limits without it.
-if command -v systemd-run >/dev/null 2>&1 \
-   && { probe "${POLICY[@]}" || { POLICY=(); probe; }; }; then
+# A scope takes OOMPolicy= from systemd 253 on: an older one refuses it as an
+# unknown property and keeps the memory limits without it. Any other failure
+# means no scope.
+scoped() {
+    local err
+    command -v systemd-run >/dev/null 2>&1 || return 1
+    err=$(probe "${POLICY[@]}" 2>&1) && return 0
+    [[ ${err,,} == *"unknown assignment"* || ${err,,} == *"unknown property"* ]] || return 1
+    POLICY=()
+    probe >/dev/null 2>&1
+}
+if scoped; then
     # --scope: systemd-run forks omp itself, so TTY, cwd, env, signals and the
     # exit code pass straight through (unlike --service).
     exec systemd-run --user --scope --quiet \

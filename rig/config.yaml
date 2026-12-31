@@ -34,7 +34,7 @@ agent_hooks:
 # Memory: no MemoryHigh throttle. A session throttled with its swap cap full stalls, and oomd then kills all of
 # it (12-29, with 21.8 GiB of RAM free). The hard cap, the 2G swap cap, oomd and earlyoom stay as the backstop.
 # The cap is a share of RAM because every Ubuntu machine merges this file: 53% is 32 GiB on the 61 GiB PC
-# and 25 GiB on the 48 GB laptop.
+# and 25 GiB on the 48 GB laptop. rig sets OOMPolicy=continue on its scopes itself (harness_cgroup.py).
 harness_wrappers:
   enabled: true
   dir: ~/.local/share/rig/bin
