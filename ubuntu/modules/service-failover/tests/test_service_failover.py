@@ -454,10 +454,10 @@ class RepairTest(Base):
         erased = ("InvocationID=old\nActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\nExecMainCode=1\nExecMainStatus=78\n"
                   "FragmentPath=/usr/lib/systemd/user/wireplumber.service\nTransient=no\nType=oneshot\n")  # oneshot: no first aid
         self.set_state(erased)
-        lock = subprocess.Popen(["flock", str(self.root / "state" / "lock"), "sleep", "5"]) if (self.root / "state").mkdir(exist_ok=True) is None else None
-        self.addCleanup(lock.terminate)
-        time.sleep(0.3)
-        self.repair("wireplumber.service")
+        (self.root / "state").mkdir(exist_ok=True)
+        with (self.root / "state" / "lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.repair("wireplumber.service")
         self.assertNotIn("retried by the next scan", self.notifications()[0])
         self.assertIn("restart it by hand", self.notifications()[0])
         # nothing retries the unit and no session will act on it: the owner is told
@@ -666,7 +666,9 @@ class RepairTest(Base):
         self.repair("odroidn2:system:foo.service")
         brief = (self.stub / "brief-sent").read_text()
         for needle in ("ssh root@odroidn2", "odroid-night-reboot", "05:30", "ha-airplay-recycle.timer", "root: not one of them while",
-                       "--ask-owner odroidn2:system:foo.service FILE"):
+                       "--ask-owner odroidn2:system:foo.service FILE", "specific date", "Persistent=no",
+                       "activating", "prevents new backups from starting", "Do not reboot automatically without that protection",
+                       "Do not start, restart, enable or schedule AirPlay", "A successful one-shot service may be inactive"):
             self.assertIn(needle, brief)
         self.repair("bar.service")
         brief = (self.stub / "brief-sent").read_text()
@@ -679,8 +681,63 @@ class RepairTest(Base):
         self.repair("odroidn2:system:ha-airplay.service")
         self.assertEqual(self.launches(), [])
         self.assertFalse([c for c in self.calls() if " restart " in c])
-        self.set_state()  # turned on again: repaired like any unit
+        self.set_state()  # turning it back on permits diagnosis but not an automatic restart
         self.repair("odroidn2:system:ha-airplay.service")
+        self.assertEqual(len(self.launches()), 1)
+        self.assertFalse([c for c in self.calls() if " restart " in c])
+        brief = (self.stub / "brief-sent").read_text()
+        self.assertNotIn("--ask-owner", brief)
+        self.assertNotIn("the command that starts the unit again", brief)
+
+    def test_airplay_fallback_notices_stay_in_the_journal_and_never_request_a_restart(self):
+        self.set_state(
+            "ActiveState=inactive\nSubState=dead\nResult=success\nExecMainCode=1\nExecMainStatus=1\n"
+            "Type=oneshot\nUnitFileState=static\n"
+        )
+        (self.stub / "unit-file-state-ha-airplay-recycle.timer").write_text("enabled\n")
+        launches = self.root / "state" / "launches"
+        launches.mkdir(parents=True)
+        (launches / "previous").touch()
+        self.repair("odroidn2:user:ha-airplay-recycle.service", SERVICE_FAILOVER_DAILY_CAP="1")
+
+        self.assertEqual(self.tg_sends(), [])
+        self.assertIn("daily cap", self.notifications()[0])
+        self.assertNotIn("restart it by hand", self.notifications()[0])
+
+    def test_the_flush_drops_old_airplay_owner_notices(self):
+        pending = self.root / "state" / "notify" / "pending"
+        pending.mkdir(parents=True)
+        (pending / "odroidn2_system_ha-airplay.service+owner").write_text(
+            "Service down: odroidn2 ha-airplay.service\nrestart it by hand\n"
+        )
+        self.assertIn("0 notification(s) still pending", self.flush().stdout)
+        self.assertEqual(self.tg_sends(), [])
+        self.assertEqual(list(pending.iterdir()), [])
+
+    def test_odroid_airplay_in_the_other_manager_is_still_left_off(self):
+        self.set_state(FAILED_STATE.replace("UnitFileState=enabled", "UnitFileState=disabled"))
+        self.repair("odroidn2:user:ha-airplay.service")
+
+        self.assertEqual(self.launches(), [])
+        self.assertFalse([c for c in self.calls() if " restart " in c])
+
+    def test_airplay_disabled_after_the_initial_probe_is_not_restarted_or_repaired(self):
+        self.set_state()
+        (self.stub / "disable-airplay-on-journal").touch()
+
+        self.repair("odroidn2:system:ha-airplay.service")
+        self.assertFalse([c for c in self.calls() if " restart " in c or " reset-failed " in c])
+        self.assertEqual(self.launches(), [])
+
+    def test_the_static_airplay_recycler_is_not_repaired_when_its_timer_is_disabled(self):
+        self.set_state(FAILED_STATE.replace("UnitFileState=enabled", "UnitFileState=static") + "Type=oneshot\n")
+        timer = self.stub / "unit-file-state-ha-airplay-recycle.timer"
+        timer.write_text("disabled\n")
+        self.repair("odroidn2:user:ha-airplay-recycle.service")
+        self.assertEqual(self.launches(), [])
+
+        timer.write_text("enabled\n")
+        self.repair("odroidn2:user:ha-airplay-recycle.service")
         self.assertEqual(len(self.launches()), 1)
 
     def test_the_repair_session_owes_the_owner_no_final_report(self):
@@ -1350,6 +1407,24 @@ class OwnerWaitTest(Base):
             os.utime(unsure, (then, then))
         self.scan()
         self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_the_scan_drops_an_unsent_airplay_start_request_from_an_earlier_version(self):
+        instance = "odroidn2:system:ha-airplay.service"
+        pending = self.root / "state" / "owner" / (self.recheck_marker(instance).name + ".ask")
+        pending.parent.mkdir(parents=True)
+        pending.write_text(f"{instance}\n{self.message.read_text()}")
+
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])
+        self.assertFalse(pending.exists())
+
+    def test_airplay_start_requests_never_enter_the_telegram_outbox(self):
+        (self.stub / "tg-exit").write_text("75")
+        for scope in ("system", "user"):
+            with self.subTest(scope=scope):
+                result = self.repair("--ask-owner", f"odroidn2:{scope}:ha-airplay.service", str(self.message))
+                self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(list((self.root / "state" / "owner").glob("*.wait")), [])
 
     def test_a_host_that_does_not_answer_ends_no_wait(self):
         self.ask()

@@ -211,8 +211,9 @@ the notification and the prompt, not the model provider).
 The odroid has no omp, no `tg` and no launcher, and no ssh key to the PC. `OnFailure=` there could not start a
 session, so the odroid gets only the restart backoff (`--restart-only`), and the PC's scan reads its failed units over
 ssh every 5 minutes, without sudo. The repair session runs on the PC and reaches the odroid with `ssh odroidn2`; for a fix
-that needs root its brief names `ssh root@odroidn2`, allows a night reboot and says that AirPlay is off on purpose
-(owner, 2026-12-31).
+that needs root its brief names `ssh root@odroidn2` and allows a night reboot after backups (owner, 2026-12-31).
+The watchdog does not start or restart AirPlay. When the owner has disabled it, there is no repair session; the static
+recycler follows its user timer. AirPlay notices stay in the journal rather than asking the owner to start it.
 
 ## Install
 

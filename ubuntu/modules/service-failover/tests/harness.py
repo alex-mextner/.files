@@ -69,6 +69,10 @@ case "$1" in
       if [ -e "$STUB/instance-state" ]; then cat "$STUB/instance-state"; fi; exit 0
     fi
     if [ "$2" = -p ] && [ "$3" = NRestarts ]; then cat "$STUB/nrestarts-${5}" 2>/dev/null || echo 0; exit 0; fi
+    if [ "$2" = -p ] && [ "$3" = UnitFileState ] && [ "$4" = --value ]; then
+      if [ -e "$STUB/unit-file-state-${!#}" ]; then cat "$STUB/unit-file-state-${!#}"; else sed -n 's/^UnitFileState=//p' "$STUB/state"; fi
+      exit 0
+    fi
     cat "$STUB/state" ;;
   list-units)
     [ -e "$STUB/list-fails" ] && { echo "Failed to connect to user scope bus" >&2; exit 1; }
@@ -84,6 +88,7 @@ exit 0
 # MESSAGE). $STUB/journal-fails: the options of the real query are refused (an old journalctl).
 JOURNALCTL = r"""#!/bin/bash
 echo "journalctl $*" >> "$STUB/calls"
+[ ! -e "$STUB/disable-airplay-on-journal" ] || sed -i 's/^UnitFileState=enabled$/UnitFileState=disabled/' "$STUB/state"
 # a hung journal: a child in its own session survives the timeout and must not hold the repair lock
 [ -e "$STUB/journal-hangs" ] && { setsid sleep 6 >/dev/null 2>&1 & exec sleep 6; }
 # a journal that answers until the unit has been restarted and then hangs longer than the test waits: the run is stopped from
