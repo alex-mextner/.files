@@ -207,6 +207,13 @@ TG = r"""#!/bin/bash
 [ -e "$STUB/tg-exit" ] && { echo "tg: exit $(cat "$STUB/tg-exit")" >&2; exit "$(cat "$STUB/tg-exit")"; }
 text="$*"
 [ "${!#}" = - ] && text="$text $(cat)"    # `tg ... -`: the body comes from stdin
+agent=${TG_AGENT:-${RIG_AGENT_ID:-}}
+printf '%s\n' "$agent" > "$STUB/tg-agent"
+if [ -n "$agent" ] && [ -s "$STUB/tg-reject-agent-text" ] &&
+    [[ "$text" == *"$(cat "$STUB/tg-reject-agent-text")"* ]]; then
+  echo "tg: text gate refused the message" >&2
+  exit 10
+fi
 printf '%s' "$text" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "tg: Bad Request: text must be encoded in UTF-8" >&2; exit 1; }
 printf '%s\n' "$text" >> "$STUB/tg"
 echo "OK tg#1"
