@@ -27,6 +27,26 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 title=${1:-} body=${2:-}
+esc() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' <<<"$1"; }
+read -r -a tg_cmd <<<"${SERVICE_FAILOVER_TG:-tg}"
+# tg refuses a send from a systemd unit without a forum topic (TG_TOPIC_REQUIRED): owner notices have their own, made at
+# the first send and found again by its code afterwards. An inherited topic belongs to somebody else.
+find_topic() {
+  local id
+  id=$("${tg_cmd[@]}" topic show --code SVCFIX --id 2>/dev/null) || id=
+  if [[ ! "$id" =~ ^[0-9]+$ ]]; then
+    "${tg_cmd[@]}" topic create --title "Service repairs" --code SVCFIX >/dev/null || return 1
+    id=$("${tg_cmd[@]}" topic show --code SVCFIX --id 2>/dev/null) || return 1
+  fi
+  [[ "$id" =~ ^[0-9]+$ ]] && export TG_TOPIC=$id
+}
+if [ "$category" = owner-action ]; then
+  # the body is the link to the step; nothing a session wrote goes into the message
+  unit=${title#Owner step needed: }
+  unset TG_TOPIC
+  find_topic || exit 1
+  exec "${tg_cmd[@]}" --tag problem --format html "<h3>Context</h3><p>$(esc "A repair session on $(uname -n) worked on $unit and cannot finish it without you.")</p><hr><h3>What is blocked</h3><ul><li>$(esc "$unit stays down until this step is done.")</li></ul><hr><h3>Already tried</h3><p>I ran an automatic repair session: it checked the unit, found it still down and wrote the step down.</p><hr><h3>Doing now</h3><p>Blocked: the unit needs a step only you can take. Needs: read the step at the link below, check that it is what you expect, then run it. Once it is done, the next service-failover-scan will verify the unit with systemctl is-failed.</p><hr><h3>Where to look</h3><ul><li><a href=\"$(esc "$body")\">$(esc "$body")</a></li></ul>"
+fi
 if [ "$category" != owner ]; then
   exec logger -t service-failover -p user.crit -- "$title${body:+ — $body}"
 fi
@@ -36,7 +56,6 @@ fi
 outcome=${body%%. Summary:*}
 evidence=${body#*. Summary: }
 unit=${title#Service down: }
-esc() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' <<<"$1"; }
 # tg's problem gate wants "Already tried" as an action and its observed result, and "Doing now" as the current step or a hard
 # blocker with its dependency and the check that follows when it clears (checked with `tg --dry-run`).
 case "$outcome" in
@@ -55,5 +74,5 @@ case "$outcome" in
     doing="Blocked: service-failover cannot start a repair session because it is held back until $until. Needs: $needs. Once it clears, the next service-failover-scan will verify the unit with systemctl is-failed and report again if it is still down." ;;
 esac
 tried="service-failover ran first aid and then tried to launch a repair session; result: $outcome."
-read -r -a tg_cmd <<<"${SERVICE_FAILOVER_TG:-tg}"
+find_topic || true   # (these notices went out before the topic existed: without one, send as before)
 exec "${tg_cmd[@]}" --tag problem --format html "<h3>Context</h3><p>$(esc "$title") (reported by $(uname -n)): $(esc "$context")</p><hr><h3>What is blocked</h3><ul><li>$(esc "$blocked")</li></ul><hr><h3>Already tried</h3><p>$(esc "$tried")</p><hr><h3>Doing now</h3><p>$(esc "$doing")</p><hr><h3>Where to look</h3><ul><li><code>$(esc "$evidence")</code></li><li><code>journalctl --user -t service-failover</code></li></ul>"

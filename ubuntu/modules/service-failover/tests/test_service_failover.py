@@ -5,6 +5,7 @@ files under a temp dir, and the omp launcher is a stub that only records its arg
 harness.py, the journal helper and redaction tests in test_service_failover_journal.py. Run:
     python3 -m unittest discover -s ubuntu/modules/service-failover/tests
 """
+import re
 import fcntl
 import os
 import shutil
@@ -51,7 +52,7 @@ class RepairTest(Base):
         self.assertRegex(self.launches()[0], r"^launcher service-failover-local-foo-\d{8}-\d{4} ")
         brief = (self.stub / "brief-sent").read_text()
         for needle in ("Host: local", "Unit: foo.service", "restart: ok", "State when the unit was first seen: failed/failed, Result=exit-code, NRestarts=9",
-                       "still failed/failed", "task new", "tg --tag report", "handoff",
+                       "still failed/failed", "task new", "--owner-action foo.service", "handoff",
                        "systemd: foo.service: Main process exited, code=exited, status=1/FAILURE",   # systemd's own entry, rebuilt
                        "4 lines of the unit's own output", "not copied", "recognised in them (reported by the service, not verified): OSError, Address already in use"):
             self.assertIn(needle, brief)
@@ -665,7 +666,82 @@ class RepairTest(Base):
         self.set_state()
         self.repair("foo.service", FINALGATE_DISABLE="")
         self.assertEqual((self.stub / "launcher-finalgate").read_text(), "1\n")
-        self.assertIn("Send him nothing else", (self.stub / "brief-sent").read_text())
+        self.assertIn("Send the owner nothing yourself", (self.stub / "brief-sent").read_text())
+
+    TICKET = "https://github.com/me/r/issues/7"
+
+    def brief_launch(self):
+        return re.search(r"--owner-action foo\.service (\S+) ", (self.stub / "brief-sent").read_text()).group(1)
+
+    def ask(self, launch=None, ticket=TICKET, **extra):
+        launch = self.brief_launch() if launch is None else launch
+        return subprocess.run(["bash", str(REPAIR), "--owner-action", "foo.service", launch, ticket],
+                              capture_output=True, text=True, env={**self.env, **extra})
+
+    def again(self, state=FAILED_STATE, **extra):
+        self.set_state(state)
+        return self.repair("foo.service", SERVICE_FAILOVER_AID_MIN="0", **extra).stdout
+
+    def owner_messages(self):
+        log = self.stub / "tg"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def test_a_failure_waiting_for_the_owner_is_suppressed_until_the_ticket_or_cause_changes(self):
+        self.set_state()
+        self.repair("foo.service")
+        self.assertNotEqual(self.ask("service-failover-local-foo-19990101-0000").returncode, 0)  # not this launch
+        self.assertNotEqual(self.ask(ticket="https://github.com/other/r/issues/7").returncode, 0)
+        self.assertNotEqual(self.ask(TICKET_AUTHOR="stranger").returncode, 0)
+        comment = self.TICKET + "#issuecomment-5"
+        self.assertNotEqual(self.ask(ticket=comment, COMMENT_OF="8").returncode, 0)  # a comment of another issue
+        self.assertNotEqual(self.ask(launch="").returncode, 0)
+        self.assertNotEqual(self.ask(TICKET_EDITOR="stranger").returncode, 0)
+        self.assertEqual(self.ask(ticket=comment).returncode, 0)
+        self.assertIn("waiting for an owner step", self.again())  # a later failure, same cause, issue open
+        self.assertIn("waiting for an owner step", self.again(SERVICE_FAILOVER_COOLDOWN_MIN="0"))
+        self.assertEqual(len(self.launches()), 1)
+        timeout = FAILED_STATE.replace("Result=exit-code", "Result=timeout")
+        self.again(timeout)  # the cause changed: a session at once, inside the cooldown
+        self.assertEqual(len(self.launches()), 2)
+        self.ask()
+        self.assertIn("waiting", self.again(timeout))
+        (self.stub / "ticket-state").write_text("CLOSED\n")
+        self.again(timeout)
+        self.assertEqual(len(self.launches()), 3)
+
+    def test_the_owner_message_is_retried_until_delivered_and_sent_once(self):
+        self.set_state()
+        self.repair("foo.service")
+        self.ask()
+        (self.stub / "tg-down").touch()
+        self.again()
+        self.assertEqual(self.owner_messages(), [])
+        (self.stub / "tg-down").unlink()
+        self.again()
+        self.again()
+        self.assertEqual(len(self.owner_messages()), 1)
+        self.assertIn(self.TICKET, self.owner_messages()[0])
+
+    def test_a_recovered_unit_ends_the_wait_and_its_old_session_cannot_start_it_again(self):
+        self.set_state()
+        self.repair("foo.service")
+        launch = self.brief_launch()
+        self.ask()
+        self.again()
+        (self.stub / "heals").touch()
+        self.again()
+        self.assertEqual(list((self.root / "state" / "blocked").iterdir()), [])
+        self.assertNotEqual(self.ask(launch).returncode, 0)
+
+    def test_a_unit_that_first_aid_only_cleared_has_not_recovered(self):
+        state = FAILED_STATE.replace("InvocationID=old", "InvocationID=abc")
+        (self.stub / "restart-refused").write_text("")  # a failed dependency: no new run ever starts
+        self.set_state(state)
+        self.repair("foo.service")
+        self.ask()
+        cleared = state.replace("ActiveState=failed\nSubState=failed\nResult=exit-code", "ActiveState=inactive\nSubState=dead\nResult=success")
+        self.again(cleared)  # the same run, reset and never started again
+        self.assertEqual(len(list((self.root / "state" / "blocked").iterdir())), 1)
 
     def test_escaped_unit_names_are_accepted(self):
         self.set_state()

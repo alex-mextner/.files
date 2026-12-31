@@ -200,6 +200,7 @@ printf '%s %s %s\n' "$tag" "$pri" "$*" >> "$STUB/logged"
 # $STUB/tg-down: the send fails; $STUB/tg-slow holds the seconds a send takes (tg's online check under load); like the Bot
 # API, a message that is not valid UTF-8 is refused.
 TG = r"""#!/bin/bash
+[ "$1" = topic ] && { echo 42; exit 0; }
 [ -e "$STUB/tg-down" ] && { echo "tg: Telegram is not reachable" >&2; exit 1; }
 [ -e "$STUB/tg-slow" ] && sleep "$(cat "$STUB/tg-slow")"
 printf '%s' "$*" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "tg: Bad Request: text must be encoded in UTF-8" >&2; exit 1; }
@@ -224,6 +225,18 @@ HEX_VALUE = "0123456789abcdef" * 3
 LONG_PATH = "/home/u/.local/share/some-very-long-script-name-over-thirty-two-chars.sh"
 
 
+# gh of the owner `me`: the issue state is $STUB/ticket-state (empty: unreadable)
+GH = r"""#!/bin/bash
+state=$(cat "$STUB/ticket-state" 2>/dev/null || echo OPEN)
+case "$1 $2" in
+  "api user") echo me ;;
+  "issue view") [ -n "$state" ] || exit 1; echo "$state ${TICKET_AUTHOR:-me} I_1" ;;
+  "api graphql") echo "${TICKET_EDITOR:-}" ;;
+  api\ repos/*) echo "https://api.github.com/repos/me/r/issues/${COMMENT_OF:-7} IC_1 ${TICKET_AUTHOR:-me}" ;;
+esac
+"""
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -234,7 +247,7 @@ class Base(unittest.TestCase):
         for d in (self.stub, self.bin):
             d.mkdir()
         for name, text in (("systemctl", SYSTEMCTL), ("journalctl", JOURNALCTL), ("ssh", SSH), ("docker", DOCKER),
-                           ("logger", LOGGER), ("tg", TG), ("notify-send", NOTIFY_SEND_ON_PATH)):
+                           ("logger", LOGGER), ("tg", TG), ("gh", GH), ("notify-send", NOTIFY_SEND_ON_PATH)):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
         launcher = self.root / "launcher"

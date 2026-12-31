@@ -58,6 +58,37 @@ notifier=${SERVICE_FAILOVER_NOTIFY:-$here/service-failover-notify-journal}
 notify_timeout=${SERVICE_FAILOVER_NOTIFY_TIMEOUT:-90}
 notify_min=${SERVICE_FAILOVER_NOTIFY_MIN:-720}
 notes="$state/notify"
+# the name of an instance's state files: a sanitized instance plus a checksum of the exact one (see the recheck marker)
+incident_key() {
+  local k
+  k=$(printf %s "$1" | tr -c 'A-Za-z0-9._-' _)
+  case "$k" in .*) k="@$k" ;; esac
+  printf '%s.%s' "$k" "$(printf %s "$1" | cksum | cut -d' ' -f1)"
+}
+# ghq ARGS...: a bounded gh query. issue_state URL: OPEN or CLOSED, or nothing when it cannot be read or is not to be
+# trusted: the owner is pointed only at an issue, or a comment, of his own repository written by his own account.
+ghq() { GH_HOST=github.com timeout -k 5 "${SERVICE_FAILOVER_PROBE_S:-30}" gh "$@" 2>/dev/null </dev/null; }
+issue_state() {
+  local me st author id editor path=${1#https://github.com/}
+  me=$(ghq api user --jq .login) || return 0
+  [ -n "$me" ] && [ "${path%%/*}" = "$me" ] || return 0
+  st=$(ghq issue view "${1%%#*}" --json state,author,id -q '.state + " " + .author.login + " " + .id') || return 0
+  [ "${st%% *}" = CLOSED ] && { echo CLOSED; return 0; }   # (before the comment, which may be gone by then)
+  id=${st##* }; st=${st% *}
+  if [[ "$1" == *'#issuecomment-'* ]]; then
+    # the comment has to be one of this very issue
+    local of
+    of=$(ghq api "repos/${path%%/issues/*}/issues/comments/${1##*-}" --jq '.issue_url + " " + .node_id + " " + .user.login') || return 0
+    path=${1%%#*}; [ "${of%% *}" = "https://api.github.com/repos/${path#https://github.com/}" ] || return 0
+    author=${of##* }; id=${of#* }; id=${id% *}
+  else
+    author=${st#* }
+  fi
+  # the text the owner is sent to was last edited by the same account (or never)
+  editor=$(ghq api graphql -f id="$id" -f query='query($id:ID!){node(id:$id){... on Issue{editor{login}} ... on IssueComment{editor{login}}}}' --jq '.data.node.editor.login // ""') || return 0
+  [ "$author" = "$me" ] && [[ -z "$editor" || "$editor" == "$me" ]] && echo "${st%% *}"
+  return 0
+}
 
 # deliver_notifications: hands every pending message to the notifier; one it cannot deliver stays pending and is
 # counted in $undelivered. A delivered message leaves a stamp, which is what keeps the next run quiet. Runs overlap (one
@@ -116,6 +147,27 @@ deliver_notifications() {
     done
   done
 }
+
+# --owner-action INSTANCE LAUNCH ISSUE_URL: a repair session found one step only the owner can take and wrote it into an
+# issue. It only leaves a request: the repair run of that unit (systemd runs one at a time) checks it, keeps sessions
+# away while the unit is down for the same cause and the issue is open (#192), and sends the owner the link. Nothing else
+# writes the record, so a late or stale session cannot bring back a finished incident.
+if [ "${1:-}" = --owner-action ]; then
+  inst=${2:-} launch=${3:-} ticket=${4:-}
+  if [[ ! "$inst" =~ ^[A-Za-z0-9:_.@\\-]+$ ]] || [[ ! "$ticket" =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/issues/[0-9]+(#issuecomment-[0-9]+)?$ ]]; then
+    echo "usage: $0 --owner-action INSTANCE LAUNCH https://github.com/OWNER/REPO/issues/N[#issuecomment-M]" >&2; exit 2
+  fi
+  rkey=$(incident_key "$inst")
+  [ -n "$launch" ] && [ "$(sed -n 2p "$state/context/$rkey" 2>/dev/null)" = "$launch" ] \
+    || { echo "$0: $launch is not the latest repair launch of $inst, or its incident is over" >&2; exit 1; }
+  [ "$(issue_state "$ticket")" = OPEN ] \
+    || { echo "$0: $ticket is not an open issue of yours with a step by you (checked with gh)" >&2; exit 1; }
+  # (the query takes seconds: a newer launch may have taken over meanwhile)
+  [ "$(sed -n 2p "$state/context/$rkey" 2>/dev/null)" = "$launch" ] || { echo "$0: $launch is no longer the latest repair launch of $inst" >&2; exit 1; }
+  mkdir -p "$state/request" && printf '%s\n%s\n' "$launch" "$ticket" >"$state/request/.$rkey.$$" && mv "$state/request/.$rkey.$$" "$state/request/$rkey" || exit 1
+  echo "recorded; the owner gets one message with the link, retried until it arrives"
+  exit 0
+fi
 
 inst=${1:-}
 if [ "$inst" = --flush-notifications ]; then deliver_notifications; echo "service-failover-repair: $undelivered notification(s) still pending"; exit 0; fi
@@ -325,13 +377,19 @@ limit_since() {
   else j=$(journal_json -b -u "$unit" -n 200); fi
   jt limit-hit "$unit" "$mgr_pid" <<<"$j"
 }
+# The record of an owner step: cause, issue ("-" once the wait ended), the failed invocation, "sent" once delivered. It
+# stays until a session takes over or the unit is healthy, so the scan keeps coming back.
+blocked_file="$state/blocked/$rkey"
+unblock() { [ "$dry" = 1 ] || rm -f "$blocked_file" "$state/request/$rkey" "$state/context/$rkey"; }
 query() { sctl show -p ActiveState -p SubState -p Result -p NRestarts -p UnitFileState -p FragmentPath -p Transient -p Type -p InvocationID -p ExecMainStatus -p ExecMainCode -p SuccessExitStatus -p RestartPreventExitStatus "$unit" 2>&1; }
 props=$(query) \
   || { keep_marker=1; log "cannot query the unit ($(jt error <<<"$props")); host unreachable or unit unknown"; exit 0; }
 props0=$props
 active=$(prop ActiveState); sub=$(prop SubState); fragment=$(prop FragmentPath); invocation=$(prop InvocationID)
 
-if [ "$active" = active ] && [[ "$sub" == running || "$sub" == exited || "$sub" == waiting ]]; then log "healthy again ($active/$sub), nothing to repair"; exit 0; fi
+# (a unit with a record is healthy only with a run newer than the failed one, as in a recheck)
+if [ -z "$recheck_file" ] && { [ -f "$blocked_file" ] || [ -f "$state/request/$rkey" ]; }; then recheck_file=$state/context/$rkey; recheck_inv=$(sed -n 3p "$recheck_file"); fi
+if [ "$active" = active ] && [[ "$sub" == running || "$sub" == exited || "$sub" == waiting ]]; then unblock; log "healthy again ($active/$sub), nothing to repair"; exit 0; fi
 # A one-shot job without RemainAfterExit ends inactive/dead with Result=success: it ran and finished.
 # (inactive/success with the crash's status kept is a failed state that something cleared a moment after the crash: the
 # incident's own state; it is repaired like a failed unit)
@@ -340,7 +398,7 @@ if [ "$active" = inactive ] && [ "$(prop Result)" = success ]; then
   # (a recheck run, whether or not the marker holds an invocation: the same one inactive with Result=success is the failure
   # that first aid cleared with reset-failed while a dependency kept the restart from starting. A run that finished has a
   # new, non-empty invocation: an empty one is a unit systemd unloaded in the meantime, with no run behind it)
-  if clean_status && { [ -z "$recheck_file" ] || { [ -n "$(prop InvocationID)" ] && [ "$(prop InvocationID)" != "$recheck_inv" ]; }; }; then log "finished successfully ($active/$sub), nothing to repair"; exit 0; fi
+  if clean_status && { [ -z "$recheck_file" ] || { [ -n "$(prop InvocationID)" ] && [ "$(prop InvocationID)" != "$recheck_inv" ]; }; }; then unblock; log "finished successfully ($active/$sub), nothing to repair"; exit 0; fi
   erased=1
 fi
 # OnFailure= fires on EVERY crash of a unit that is still being restarted, not only when systemd gives up. A unit is a
@@ -367,6 +425,40 @@ fi
 # ExecMainStatus is the signal number): a code is never read as a signal or the other way round. A signal is compared by
 # its number, as bash itself numbers it (`kill -l`): systemd lists a real-time signal as RTMIN+3 or RTMAX-1 (the unit file
 # may write SIGRTMIN+3), and a name with a sign in it is not a word that survives a name-for-name comparison.
+# another cause than the recorded one. Only a failed or looping unit shows a cause.
+cause_now() { printf '%s:%s:%s' "$(prop Result)" "$(prop ExecMainCode)" "$(prop ExecMainStatus)"; }
+another_cause() {
+  [ -f "$blocked_file" ] || return 1
+  case "$(prop ActiveState)" in failed|activating) [ "$(sed -n 1p "$blocked_file")" != "$(cause_now)" ] ;; *) return 1 ;; esac
+}
+# A request of the latest launch becomes the record, once the issue can be read from here (the unit's own environment).
+# The request file goes only after the record is written, so a stopped or failed run finds it again.
+request="$state/request/$rkey" pending=0
+if [ "$dry" != 1 ] && [ -f "$request" ]; then
+  ticket=$(sed -n 2p "$request")
+  if [ "$(sed -n 1p "$request")" != "$(sed -n 2p "$state/context/$rkey" 2>/dev/null)" ]; then
+    rm -f "$request"
+  else
+    claimed=$(cat "$request") was_cause=$(sed -n 1p "$state/context/$rkey")
+    # (a submission made while GitHub was being asked stays for the next run)
+    drop_request() { [ "$(cat "$request" 2>/dev/null)" != "$claimed" ] || rm -f "$request"; }
+    # a wait that is over before it began still leaves a record (issue "-"): the scan keeps coming back to the unit
+    record() { mkdir -p "$state/blocked" && printf '%s\n%s\n%s\n%s\n' "$was_cause" "$1" "$(sed -n 3p "$state/context/$rkey")" "$2" >"$state/blocked/.$rkey" && mv "$state/blocked/.$rkey" "$blocked_file"; }
+    ticket_state=$(issue_state "$ticket")
+    if [ "$ticket_state" = OPEN ]; then
+      sent=; [ "$(sed -n 2p "$blocked_file" 2>/dev/null)" != "$ticket" ] || sent=$(sed -n 4p "$blocked_file")
+      # (the cause and invocation are the ones the session was sent after)
+      record "$ticket" "$sent" && drop_request
+    elif [ "$ticket_state" = CLOSED ] || [ -z "$(find "$request" -mtime "-${SERVICE_FAILOVER_BLOCK_DAYS:-7}")" ]; then
+      record - "" && drop_request
+    else
+      pending=1
+    fi
+  fi
+fi
+# (judged before first aid, which can erase what shows the change)
+changed=0; if another_cause; then changed=1; fi
+cause_seen=$(cause_now)
 declares_final() {
   local code status tok number
   code=$(prop ExecMainCode); status=$(prop ExecMainStatus)
@@ -382,12 +474,13 @@ declares_final() {
   done
   return 1
 }
-if declares_final; then log "exited with $final, which the unit declares final (RestartPreventExitStatus=), not repaired"; exit 0; fi
+if declares_final; then unblock; log "exited with $final, which the unit declares final (RestartPreventExitStatus=), not repaired"; exit 0; fi
 
 # One session per unit per COOLDOWN_MIN minutes. The stamps are files, not systemd start counters: systemd forgets the
 # counter of an instance as soon as it is unloaded, which happens when the repair exits.
 mkdir -p "$state/launches"
-if [ -n "$(find "$state/launches" -type f \( -name "*@$key" -o -name "*@$legacy_key" \) -mmin "-$cooldown" 2>/dev/null)" ]; then
+# (a unit with a record or a request gets first aid whatever its launch cooldown says; whether it waits is judged after)
+if [ ! -f "$blocked_file" ] && [ ! -f "$state/request/$rkey" ] && [ -n "$(find "$state/launches" -type f \( -name "*@$key" -o -name "*@$legacy_key" \) -mmin "-$cooldown" 2>/dev/null)" ]; then
   log "a repair session was already launched for it within $cooldown min, not again"; exit 0
 fi
 
@@ -432,13 +525,13 @@ else
     }
     active=$(prop ActiveState); sub=$(prop SubState)
     if declares_final; then log "after the restart it exited with $final, which the unit declares final (RestartPreventExitStatus=), not repaired"; exit 0; fi
-    if [ "$active" = active ]; then log "back up after reset-failed and restart ($active/$sub), no session needed"; exit 0; fi
+    if [ "$active" = active ]; then unblock; log "back up after reset-failed and restart ($active/$sub), no session needed"; exit 0; fi
     # reset-failed alone turns a failed unit into inactive/success: only a NEW run (another invocation) that finished
     # successfully counts. A service that was reset or stopped after it crashed keeps its failure status; but a clean
     # signal stop (ExecMainCode killed) and a status listed in SuccessExitStatus= are successes by systemd's own verdict.
     if [ "$active" = inactive ] && [ "$(prop Result)" = success ] && [ -n "$(prop InvocationID)" ] && [ "$(prop InvocationID)" != "$invocation" ] \
        && clean_status; then
-      log "finished successfully after the restart, no session needed"; exit 0
+      unblock; log "finished successfully after the restart, no session needed"; exit 0
     fi
     if [ "$active" = activating ] && [[ "$sub" != auto-restart* ]]; then log "the start is still in progress ($active/$sub), left to systemd"; exit 0; fi
     # (a failed dependency refuses a start the same way; only the journal's "Start request repeated too quickly" names the limit)
@@ -452,6 +545,34 @@ else
   tried+=("after ${settle} s the unit is still $active/$sub (Result=$(prop Result), NRestarts=$(prop NRestarts))")
 fi
 
+# Waiting for the owner (--owner-action above; the request became a record further up). The wait ends with a healthy
+# unit, another cause, or a closed issue. An issue that cannot be read for BLOCK_DAYS ends it too. This run sends the
+# message until it arrives.
+if [ "$dry" != 1 ]; then
+  if [ -f "$blocked_file" ]; then
+    ticket=$(sed -n 2p "$blocked_file")
+    ticket_state=; [ "$ticket" = - ] || ticket_state=$(issue_state "$ticket")
+    [ -z "$ticket_state" ] || touch "$blocked_file"
+    if [ "$ticket" != - ] && [ "$changed" = 0 ] && ! another_cause && [ "$ticket_state" != CLOSED ] \
+       && [ -n "$(find "$blocked_file" -mtime "-${SERVICE_FAILOVER_BLOCK_DAYS:-7}")" ]; then
+      log "waiting for an owner step (issue ${ticket_state:-state unreadable}, same cause), no session launched"
+      if [ "$ticket_state" = OPEN ] && [ "$(sed -n 4p "$blocked_file")" != sent ]; then
+        if timeout -k 5 "$notify_timeout" "$notifier" --category=owner-action -- "Owner step needed: $inst" "$ticket" >/dev/null 2>&1; then
+          sed -i "4s/.*/sent/" "$blocked_file"
+        else
+          log "the message to the owner was not delivered; the next scan tries again"
+        fi
+      fi
+      exit 0
+    fi
+    # over, but a session may not be possible right now: the record stays, without its issue
+    [ "$ticket" = - ] || sed -i '2s/.*/-/' "$blocked_file"
+  fi
+fi
+
+# (another failure than the one the request is about does not wait for it)
+case "$(prop ActiveState)" in failed|activating) [ "$pending" = 0 ] || [ "$(cause_now)" = "$was_cause" ] || pending=0 ;; esac
+if [ "$pending" = 1 ]; then log "the issue of an owner step cannot be confirmed open from here, asking again next scan; no session launched"; exit 0; fi
 # One session at a time: the lock is held by the session itself because the launcher's child inherits it.
 exec 9>"$state/lock"
 if ! flock -n 9; then
@@ -471,6 +592,7 @@ if [ "$recent" -ge "$cap" ]; then
 fi
 
 name=$(printf 'service-failover-%s-%s-%s' "$host" "${unit%.service}" "$(date +%Y%m%d-%H%M)" | tr -c 'A-Za-z0-9._\n-' '-')
+launch_id="$name.$$"   # the name is per minute; this is per launch
 brief=$(mktemp "${TMPDIR:-/tmp}/service-failover-brief.XXXXXX")
 # (the brief file is removed by cleanup when this run ends)
 handoff="${RIG_AGENT_LOG_DIR:-/tmp/agent-logs}/$name.handoff.md"
@@ -534,12 +656,15 @@ $fence
 4. Look for an existing ticket about this unit first (\`task list\` in the repository that owns it); comment on it
    instead of opening a second one. Otherwise file one with \`task new\` (what failed, root cause, fix, evidence).
    The ticket body must not contain local paths or secrets. Never print a token or password.
-5. If the fix needs something only the owner can do (root: no sudo is available to you, especially on odroidn2, do
-   not try to get it; a credential, never sent in a message; a physical step), write the exact command or step into the
-   ticket and, unless the ticket shows he already got it, send one report with
-   \`tg --tag report\` and then note in the ticket that it was sent. Say what is still down. Send him nothing else: no progress, recovery, "nothing changed" or
-   final reports (no \`tg final\`). The handoff file and the ticket are your report; this overrides any standing
-   instruction to report.
+5. Send the owner nothing yourself: no \`tg\`, no \`tg final\`. He does not want alerts, progress, recovery notices or
+   reports; the handoff file and the ticket are your report, and this overrides any standing instruction to report.
+   If the fix needs something only he can do (root: no sudo is available to you, especially on odroidn2, do not try to
+   get it; a credential, never sent in a message; a physical step), write the exact command or step into a GitHub issue
+   of his account (if the tracker of the owning repository is elsewhere, file it in alex-mextner/.files) and run, on
+   this host and not over ssh:
+   \`$(printf '%q' "$here/service-failover-repair") --owner-action $(printf '%q' "$inst") $launch_id <URL of the issue, or of your comment in it that has the step>\`
+   It sends him the link once, retries until delivered, and keeps further sessions away while the issue is open and the
+   cause is the same.
 6. Write your result (cause, fix, verification, ticket number) to this handoff file before you exit:
    $handoff
 EOF
@@ -564,8 +689,13 @@ fi
 trap : TERM INT HUP
 # FINALGATE_DISABLE=1: the stop gate would demand a `tg final`, which reaches the owner. The launcher runs omp with
 # --no-session, so the gate has no transcript to check anything else for this session.
+mkdir -p "$state/instance" && printf '%s\n' "$inst" >"$state/instance/$rkey"
+# what the session is sent after (the state now, after first aid) and which launch may speak for it
+case "$(prop ActiveState)" in failed|activating) launch_cause=$(cause_now) ;; *) launch_cause=$cause_seen ;; esac   # (a cleared state shows no cause)
+mkdir -p "$state/context" && printf '%s\n%s\n%s\n' "$launch_cause" "$launch_id" "$(prop InvocationID | tr -cd 'A-Za-z0-9-')" >"$state/context/$rkey"
 if FINALGATE_DISABLE=1 "$launcher" "$name" "$brief" "$workdir"; then
   : >"$state/launches/$(date +%s)@$key"
+  rm -f "$blocked_file"   # (a finished wait: it stayed until a session could take over, so the scan kept coming back)
   log "repair session launched as $name (handoff $handoff)"
   notify_down "a repair session was launched ($name)"
 else

@@ -87,8 +87,12 @@ it is dropped). Runs overlap (one repair instance per failed unit, plus the scan
 
 ### What the repair session may tell the owner
 
-Nothing, except the one report about a step only he can take, unless the ticket shows he already got it. The session is
-started with `FINALGATE_DISABLE=1`: the final-report stop gate would otherwise make it send `tg final` to him.
+Nothing of its own (`FINALGATE_DISABLE=1`: the final-report stop gate would otherwise make it send `tg final`). For a
+step only the owner can take it writes the step into a GitHub issue of his and runs
+`service-failover-repair --owner-action INSTANCE LAUNCH ISSUE_URL`. The unit's next repair run records it, sends him the
+link (topic `SVCFIX`, retried every scan until delivered) and launches no further session while the unit is down for the
+same cause (Result and exit status) and the issue is open. A healthy unit, another cause, a closed issue, or an issue
+unreadable for 7 days ends the wait.
 
 ### Where the notice goes: the journal, and Telegram for what no session will fix
 
