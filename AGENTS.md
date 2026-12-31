@@ -48,6 +48,7 @@ These are read by a human, not another agent, so optimize for being understood:
 # worktree add` — `rig worktree create`.
 # Read-only (`git status`, `ls`, `cat`, `grep`, `git worktree list`) is fine. Dispatch a subagent for the rest. Skill: delegate-work-to-subagents. Hook: orchestrator-stays-thin.
 # Key reports MUST go to Telegram (`tg --tag report`): quote the user's original words, include ticket/PR URLs, name the measure already started, draft via `review just-ask`. Never "not in prod" with no next action.
+# Exception: service-failover repair sessions send nothing unless a single owner-only action remains (their brief).
 # After a successful `gh ship` of a load-bearing feature, merge is not done: (1) turn it on
 # in settings if it has a config knob, (2) `rig apply commit` on this machine, (3) prove it
 # WORKS on this machine (command output, Telegram, deny text — SHA/on-disk is not a proof), (4) re-check the original user quote is solved.

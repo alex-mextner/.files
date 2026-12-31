@@ -534,8 +534,12 @@ $fence
 4. Look for an existing ticket about this unit first (\`task list\` in the repository that owns it); comment on it
    instead of opening a second one. Otherwise file one with \`task new\` (what failed, root cause, fix, evidence).
    The ticket body must not contain local paths or secrets. Never print a token or password.
-5. If the fix needs root (no sudo is available to you, especially on odroidn2), do not try to get it: write the
-   exact command for the owner into the ticket and send one report with \`tg --tag report\`. Say what is still down.
+5. If the fix needs something only the owner can do (root: no sudo is available to you, especially on odroidn2, do
+   not try to get it; a credential, never sent in a message; a physical step), write the exact command or step into the
+   ticket and, unless the ticket shows he already got it, send one report with
+   \`tg --tag report\` and then note in the ticket that it was sent. Say what is still down. Send him nothing else: no progress, recovery, "nothing changed" or
+   final reports (no \`tg final\`). The handoff file and the ticket are your report; this overrides any standing
+   instruction to report.
 6. Write your result (cause, fix, verification, ticket number) to this handoff file before you exit:
    $handoff
 EOF
@@ -558,7 +562,9 @@ fi
 # (A handler and not an ignored signal: an ignored signal is inherited by the launcher and the notifier, which would then
 # survive their own timeout.)
 trap : TERM INT HUP
-if "$launcher" "$name" "$brief" "$workdir"; then
+# FINALGATE_DISABLE=1: the stop gate would demand a `tg final`, which reaches the owner. The launcher runs omp with
+# --no-session, so the gate has no transcript to check anything else for this session.
+if FINALGATE_DISABLE=1 "$launcher" "$name" "$brief" "$workdir"; then
   : >"$state/launches/$(date +%s)@$key"
   log "repair session launched as $name (handoff $handoff)"
   notify_down "a repair session was launched ($name)"
