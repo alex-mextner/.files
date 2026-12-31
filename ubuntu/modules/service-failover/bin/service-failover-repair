@@ -378,13 +378,14 @@ send_to_owner() {
     log "an earlier send got no answer and may have reached him: not sent again within $notify_min min of it"
     return 1
   fi
-  # (tg's text gates check a message only in an agent's run: one it has not seen yet is not left for the scan to send)
+  # An initial send with no topic leaves no draft for an unattended scan to send.
   topic=$(owner_topic) || {
     [ "$mode" != ask ] || rm -f "$owner.ask"
     log "no Telegram topic for the message (tg topic list): nothing sent$([ "$mode" != ask ] || echo ', run the command again')"; return 1
   }
   : >"$owner.unsure"
-  out=$(sed 1d "$owner.ask" | timeout -k 5 "$notify_timeout" "${tg_cmd[@]}" --topic "$topic" --tag report --format html - 2>&1 8>&- 9>&-); rc=$?
+  # The scan has no repair-session identity, but its retry must pass the same agent text gates.
+  out=$(sed 1d "$owner.ask" | TG_AGENT="${TG_AGENT:-${RIG_AGENT_ID:-service-failover}}" timeout -k 5 "$notify_timeout" "${tg_cmd[@]}" --topic "$topic" --tag report --format html - 2>&1 8>&- 9>&-); rc=$?
   # (confirmed is what tg says it is: exit 0 and its `OK` line)
   # confirmed: tg's `OK` line, or exit 75 (its outbox holds the message and its daemon delivers it: sending again would
   # deliver it twice)
@@ -394,7 +395,7 @@ send_to_owner() {
   fi
   printf '%s\n' "$out" >&2
   case "$rc" in 0|124|137) ;; *) rm -f "$owner.unsure" ;; esac  # (0 without `OK`: tg may well have sent it)
-  # 10: a text gate refused it. The scan's run is not an agent's, so tg would not check the same text there: it is dropped
+  # 10: a text gate refused it; retrying the same text will not help.
   if [ "$rc" = 10 ]; then rm -f "$owner.ask"; log "tg refused the text of the message (exit 10): correct it and run the command again"
   else log "the message for the owner was not sent (tg exit $rc), the scan tries again"; fi
   return 1

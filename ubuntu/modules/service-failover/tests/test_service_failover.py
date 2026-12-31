@@ -1203,6 +1203,7 @@ class OwnerWaitTest(Base):
     def scan(self):
         result = subprocess.run(["bash", str(SCAN)], capture_output=True, text=True, env=self.env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
 
     def owner_sends(self):
         return [line for line in self.tg_sends() if "sudo systemctl start" in line]
@@ -1238,6 +1239,35 @@ class OwnerWaitTest(Base):
         self.scan()
         self.assertEqual(len(self.owner_sends()), 1)
         self.assert_session(False)
+
+    def test_the_scan_cannot_send_text_that_the_agent_gate_rejects(self):
+        for name in ("TG_AGENT", "RIG_AGENT_ID"):
+            self.env.pop(name, None)
+        (self.stub / "tg-down").touch()
+        self.assertIn("Telegram is not reachable", self.ask().stderr)
+        (self.stub / "tg-down").unlink()
+        (self.stub / "tg-reject-agent-text").write_text(self.message.read_text())
+
+        self.assertIn("text gate refused", self.scan().stderr)
+        self.assertEqual(self.owner_sends(), [])
+        self.assertEqual(list((self.root / "state" / "owner").glob("*.ask")), [])
+        self.assert_session(True)
+
+    def test_the_initial_send_from_a_shell_also_checks_the_text(self):
+        for name in ("TG_AGENT", "RIG_AGENT_ID"):
+            self.env.pop(name, None)
+        (self.stub / "tg-reject-agent-text").write_text(self.message.read_text())
+
+        self.assertIn("text gate refused", self.ask().stderr)
+        self.assertEqual(self.owner_sends(), [])
+        self.assert_session(True)
+
+    def test_the_initial_send_keeps_the_repair_sessions_identity(self):
+        self.env.pop("TG_AGENT", None)
+        self.env["RIG_AGENT_ID"] = "repair-session"
+
+        self.assertEqual(self.ask().returncode, 0)
+        self.assertEqual((self.stub / "tg-agent").read_text(), "repair-session\n")
 
     def test_a_message_tg_queued_counts_as_sent_and_one_it_refused_is_never_sent_by_the_scan(self):
         (self.stub / "tg-exit").write_text("10")
