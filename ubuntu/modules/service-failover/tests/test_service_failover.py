@@ -51,7 +51,7 @@ class RepairTest(Base):
         self.assertRegex(self.launches()[0], r"^launcher service-failover-local-foo-\d{8}-\d{4} ")
         brief = (self.stub / "brief-sent").read_text()
         for needle in ("Host: local", "Unit: foo.service", "restart: ok", "State when the unit was first seen: failed/failed, Result=exit-code, NRestarts=9",
-                       "still failed/failed", "task new", "tg --tag report", "handoff",
+                       "still failed/failed", "task new", "--ask-owner foo.service", "handoff",
                        "systemd: foo.service: Main process exited, code=exited, status=1/FAILURE",   # systemd's own entry, rebuilt
                        "4 lines of the unit's own output", "not copied", "recognised in them (reported by the service, not verified): OSError, Address already in use"):
             self.assertIn(needle, brief)
@@ -1183,6 +1183,160 @@ class RepairTest(Base):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+class OwnerWaitTest(Base):
+    """A step only the owner can take: told once, never lost, no session while the unit waits for it."""
+
+    def setUp(self):
+        super().setUp()
+        self.env["SERVICE_FAILOVER_COOLDOWN_MIN"] = "0"  # so that only the wait record can hold a session back
+        self.env["SERVICE_FAILOVER_HOSTS"] = str(self.root / "no-such-hosts")
+        self.message = self.root / "message.html"
+        self.message.write_text("run sudo systemctl start foo.service\n")
+        self.set_state()
+
+    def repair(self, *args):
+        return subprocess.run(["bash", str(REPAIR), *args], capture_output=True, text=True, env=self.env)
+
+    def ask(self):
+        return self.repair("--ask-owner", "foo.service", str(self.message))
+
+    def scan(self):
+        result = subprocess.run(["bash", str(SCAN)], capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def owner_sends(self):
+        return [line for line in self.tg_sends() if "sudo systemctl start" in line]
+
+    def assert_session(self, launched):
+        before = len(self.launches())
+        self.repair("foo.service")
+        self.assertEqual(len(self.launches()) - before, int(launched))
+
+    def stay_up(self):
+        """Ten minutes pass after a check saw the unit running."""
+        for seen in (self.root / "state" / "owner").glob("*.healthy"):
+            then = time.time() - 600
+            os.utime(seen, (then, then))
+
+    def test_a_confirmed_send_holds_back_sessions_and_first_aid_and_is_not_repeated(self):
+        self.assertEqual(self.ask().returncode, 0)
+        self.assert_session(False)
+        self.assertFalse([c for c in self.calls() if " restart " in c])
+        self.assertEqual(self.ask().returncode, 0)  # an overlapping session asks again
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_failed_send_records_nothing_and_is_retried_by_the_scan_until_it_is_sent(self):
+        (self.stub / "tg-down").write_text("")
+        result = self.ask()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Telegram is not reachable", result.stderr)
+        self.assert_session(True)  # nobody was told: the unit is not waiting for anybody
+        self.scan()
+        (self.stub / "tg-down").unlink()
+        self.scan()
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+        self.assert_session(False)
+
+    def test_a_message_tg_queued_counts_as_sent_and_one_it_refused_is_never_sent_by_the_scan(self):
+        (self.stub / "tg-exit").write_text("10")
+        self.assertEqual(self.ask().returncode, 1)
+        (self.stub / "tg-exit").unlink()
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])
+        (self.stub / "tg-exit").write_text("75")
+        self.assertEqual(self.ask().returncode, 0)
+        (self.stub / "tg-exit").unlink()
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])  # tg's daemon delivers the queued one
+        self.assert_session(False)
+
+    def test_a_cleared_failure_of_the_same_run_keeps_the_wait_under_either_spelling_of_the_unit(self):
+        self.repair("--ask-owner", "local:user:foo.service", str(self.message))
+        self.assertIn("--topic 7", self.owner_sends()[0])
+        self.scan()
+        self.set_state("InvocationID=old\nActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\n")
+        self.scan()
+        self.set_state()
+        self.assert_session(False)
+
+    def test_a_ticket_note_that_says_he_was_told_stands_for_nothing(self):
+        self.assert_session(True)
+        brief = (self.stub / "brief-sent").read_text()
+        self.assertIn("--ask-owner foo.service", brief)
+        self.assertIn("a ticket note is no record", brief)
+        self.assertNotIn("unless the ticket shows", brief)
+        # a note left by an earlier incident cannot be read by the command: it sends
+        self.assertEqual(self.ask().returncode, 0)
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_recovered_unit_stops_waiting_and_its_next_failure_is_repaired_and_told_again(self):
+        self.ask()
+        self.set_state("InvocationID=run-1\nActiveState=active\nSubState=running\nResult=success\n")
+        self.scan()
+        self.set_state()  # seen running once, then down again: a restart loop, not a recovery
+        self.scan()
+        self.assert_session(False)
+        self.set_state("InvocationID=run-2\nActiveState=active\nSubState=running\nResult=success\n")
+        self.scan()
+        self.scan()  # seconds later is no proof
+        self.set_state()
+        self.assert_session(False)
+        self.set_state("InvocationID=run-3\nActiveState=active\nSubState=running\nResult=success\n")
+        self.scan()
+        self.stay_up()
+        self.scan()
+        self.set_state()
+        self.assert_session(True)
+        self.ask()
+        self.assertEqual(len(self.owner_sends()), 2)
+
+    def test_a_run_that_ended_well_stops_the_wait_at_once_and_a_cleared_crash_does_not(self):
+        self.ask()
+        self.set_state("ActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=1\nExecMainCode=1\n")
+        self.scan()
+        self.set_state()
+        self.assert_session(False)
+        # also what systemd shows of a finished one-shot it has unloaded
+        self.set_state("ActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\nExecMainCode=0\n")
+        self.scan()
+        self.set_state()
+        self.assert_session(True)
+
+    def test_an_unsent_message_of_a_unit_that_recovered_is_not_sent(self):
+        (self.stub / "tg-down").write_text("")
+        self.ask()
+        (self.stub / "tg-down").unlink()
+        self.set_state("ActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\nExecMainCode=1\n")
+        self.scan()
+        self.set_state()
+        self.scan()
+        self.assertEqual(self.owner_sends(), [])
+
+    def test_a_send_that_got_no_answer_is_not_repeated_within_the_window(self):
+        (self.stub / "tg-slow").write_text("5")
+        self.env["SERVICE_FAILOVER_NOTIFY_TIMEOUT"] = "1"
+        self.assertEqual(self.ask().returncode, 1)
+        (self.stub / "tg-slow").unlink()
+        self.env["SERVICE_FAILOVER_NOTIFY_TIMEOUT"] = "90"
+        self.scan()
+        self.ask()
+        self.assertEqual(self.owner_sends(), [])
+        for unsure in (self.root / "state" / "owner").glob("*.unsure"):
+            then = time.time() - 13 * 3600
+            os.utime(unsure, (then, then))
+        self.scan()
+        self.assertEqual(len(self.owner_sends()), 1)
+
+    def test_a_host_that_does_not_answer_ends_no_wait(self):
+        self.ask()
+        (self.stub / "show-fails").write_text("")
+        self.scan()
+        (self.stub / "show-fails").unlink()
+        self.assert_session(False)
+
+
 class ScanTest(Base):
     def scan(self, hosts=None):
         env = dict(self.env)
@@ -1297,7 +1451,7 @@ class InstallTest(Base):
         for script in ("service-failover-repair", "service-failover-scan", "service-failover-journal", "service-failover-notify-journal"):
             self.assertTrue(os.access(self.root / "b" / script, os.X_OK), script)
         self.assertIn("TimeoutStartSec=240", (unit_dir / "service-failover-repair@.service").read_text())
-        self.assertIn("TimeoutStartSec=300", (unit_dir / "service-failover-scan.service").read_text())
+        self.assertIn("TimeoutStartSec=420", (unit_dir / "service-failover-scan.service").read_text())
         self.assertEqual((self.root / "c" / "hosts").read_text().splitlines()[1:], ["local", "odroidn2"])
         self.assertEqual(self.run_install("--check", config=config).returncode, 0)
         second = self.run_install(config=config)

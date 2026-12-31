@@ -200,10 +200,16 @@ printf '%s %s %s\n' "$tag" "$pri" "$*" >> "$STUB/logged"
 # $STUB/tg-down: the send fails; $STUB/tg-slow holds the seconds a send takes (tg's online check under load); like the Bot
 # API, a message that is not valid UTF-8 is refused.
 TG = r"""#!/bin/bash
+[ "$1" = topic ] && { echo 7; exit 0; }
 [ -e "$STUB/tg-down" ] && { echo "tg: Telegram is not reachable" >&2; exit 1; }
 [ -e "$STUB/tg-slow" ] && sleep "$(cat "$STUB/tg-slow")"
-printf '%s' "$*" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "tg: Bad Request: text must be encoded in UTF-8" >&2; exit 1; }
-printf '%s\n' "$*" >> "$STUB/tg"
+# $STUB/tg-exit: the send ends with this status (75: queued in tg's outbox, 10: refused by a text gate)
+[ -e "$STUB/tg-exit" ] && { echo "tg: exit $(cat "$STUB/tg-exit")" >&2; exit "$(cat "$STUB/tg-exit")"; }
+text="$*"
+[ "${!#}" = - ] && text="$text $(cat)"    # `tg ... -`: the body comes from stdin
+printf '%s' "$text" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "tg: Bad Request: text must be encoded in UTF-8" >&2; exit 1; }
+printf '%s\n' "$text" >> "$STUB/tg"
+echo "OK tg#1"
 """
 # wireplumber.service on 2026-11-11 01:36:49: a distribution unit, refused its next start after five fast restarts.
 WIREPLUMBER_STATE = ("InvocationID=old\nActiveState=failed\nSubState=failed\nResult=exit-code\nNRestarts=5\nUnitFileState=enabled\n"

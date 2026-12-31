@@ -87,8 +87,23 @@ it is dropped). Runs overlap (one repair instance per failed unit, plus the scan
 
 ### What the repair session may tell the owner
 
-Nothing, except the one report about a step only he can take, unless the ticket shows he already got it. The session is
+Nothing, except the one message about a step only he can take (see *Waiting for the owner*). The session is
 started with `FINALGATE_DISABLE=1`: the final-report stop gate would otherwise make it send `tg final` to him.
+
+### Waiting for the owner
+
+A session that needs a step only the owner can take writes the message to a file and runs
+`service-failover-repair --ask-owner INSTANCE MESSAGE_FILE`, which sends it with `tg --tag report` into the module's own
+Telegram topic (code `SVCOWN`, created on the first send; a unit's run has no session and `tg` refuses a send without a
+topic). Only a send that `tg` confirms (exit 0 and an `OK` line, or exit 75: queued in its outbox) makes the record `~/.local/state/service-failover/owner/<key>.<crc>.wait`: "waiting for
+the owner for this unit". While it exists, a failed unit is left alone (no first aid, no repair
+session), so the message ends with the command that starts the unit, and a second `--ask-owner` sends nothing. A send that
+got no answer may have reached him and is not repeated for `NOTIFY_MIN` minutes. A message that was not sent stays in `<key>.<crc>.ask`, the scan retries it every 5 minutes,
+and sessions are not held back by it. The scan ends the wait by itself (`--owner-waits`) when the unit is healthy: a
+run that ended well at once, a running service when the same run is still up 5 minutes later. A host that does not answer
+ends nothing, and a failure cleared with `reset-failed` keeps the wait while the crash's status shows.
+A later failure is then repaired as usual. A ticket note saying he was told counts for nothing. To end a wait by hand,
+delete the `.wait` file.
 
 ### Where the notice goes: the journal, and Telegram for what no session will fix
 
@@ -113,7 +128,7 @@ on its own channel only. A Telegram outage, or a send that hangs, leaves the own
 are still written (once each: a Telegram retry writes no second journal line). A Telegram send can wait on `tg`'s online check for more
 than 10 seconds under load, so one delivery (all notifier calls of one run together) may take `SERVICE_FAILOVER_NOTIFY_TIMEOUT` seconds
 (default 90; each call is stopped with `timeout -k 5`); what does not fit waits for the next run. The units' start deadlines leave room
-for that: `TimeoutStartSec=240` for the repair template (120 before), `300` for the scan (180 before). The notifier runs without the
+for that: `TimeoutStartSec=240` for the repair template (120 before), `420` for the scan (which also retries the owner messages, within one more `NOTIFY_TIMEOUT`). The notifier runs without the
 session lock's descriptor, so nothing it leaves behind can hold the lock, and a failed delivery logs the notifier's exit status.
 `SERVICE_FAILOVER_NOTIFY` still names another notifier called like `notify-send` (a smoke test, another channel; notify-send would show an
 owner notice twice, once per copy), and `SERVICE_FAILOVER_TG` another `tg` command. Nothing of the module needs `notify-send` or
