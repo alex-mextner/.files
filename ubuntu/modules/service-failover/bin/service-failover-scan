@@ -13,7 +13,8 @@
 # Each finding becomes `systemctl --user start --no-block service-failover-repair@<instance>.service`; the repair script
 # rate limits itself (one session per unit per 12 hours, 4 per day), so a persistent failure is not re-reported every run.
 # At the end of every run it also delivers the notices the repair script could not deliver yet (the journal or Telegram
-# was unreachable): `service-failover-repair --flush-notifications`.
+# was unreachable): `service-failover-repair --flush-notifications`. It also looks after the units that wait for the owner
+# (`service-failover-repair --owner-waits`): an unsent message is retried, a healthy unit stops waiting.
 set -uo pipefail
 
 hosts_file=${SERVICE_FAILOVER_HOSTS:-${XDG_CONFIG_HOME:-$HOME/.config}/service-failover/hosts}
@@ -39,6 +40,9 @@ scan() { # scan HOST SCOPE
 
 errs=$(mktemp); trap 'rm -f "$errs"' EXIT
 status=0
+# The units waiting for the owner first (an unsent message is retried, the wait of a unit found healthy again ends): the
+# repair runs requested below take the same per-unit lock.
+"$(dirname "$0")/service-failover-repair" --owner-waits || status=1
 for host in "${hosts[@]}"; do
   # a remote instance is HOST:SCOPE:UNIT, so a host has to be a plain name (an ssh alias), never `user@host` or `-option`
   [ "$host" = local ] || [[ "$host" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || { echo "service-failover-scan: $host: not a plain ssh host name (use an alias of ~/.ssh/config), skipped"; status=1; continue; }
