@@ -33,6 +33,8 @@ agent_hooks:
 # machine: without them a scoped `rig apply` of harness_wrappers would remove it as no longer configured.
 # Memory: no MemoryHigh throttle. A session throttled with its swap cap full stalls, and oomd then kills all of
 # it (12-29, with 21.8 GiB of RAM free). The hard cap, the 2G swap cap, oomd and earlyoom stay as the backstop.
+# The cap is a share of RAM because every Ubuntu machine merges this file: 53% is 32 GiB on the 61 GiB PC
+# and 25 GiB on the 48 GB laptop.
 harness_wrappers:
   enabled: true
   dir: ~/.local/share/rig/bin
@@ -45,7 +47,7 @@ harness_wrappers:
     omp: ~/.local/lib/omp/omp
   cgroup:
     memory_high: infinity
-    memory_max: 32G
+    memory_max: 53%
     oomd_pressure_limit: 80
     oomd_pressure_duration_sec: 60
 sysmon:
