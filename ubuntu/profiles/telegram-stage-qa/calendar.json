@@ -1,0 +1,6 @@
+{
+  "username": "HyperCalendarStageBot",
+  "qa_bin": "/usr/local/bin/qa",
+  "lock_file": "/profile/qa.lock",
+  "state_dir": "/profile/calendar"
+}

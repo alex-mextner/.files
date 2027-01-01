@@ -1,0 +1,4 @@
+#!/bin/sh
+# Every browser invocation inherits the private profile and creates private state files.
+umask 077
+exec /usr/bin/python3 -m qa_cli.cli "$@"

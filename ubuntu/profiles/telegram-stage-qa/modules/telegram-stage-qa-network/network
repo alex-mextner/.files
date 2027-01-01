@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Ubuntu Tweaks owns the root unit. It installs the private-address guard before creating the browser network.
+set -euo pipefail
+readonly name=telegram-stage-qa
+readonly bridge=br-tgstageqa
+readonly chain=TGSTAGEQA-OUT
+readonly nft_table=telegram_stage_qa
+readonly unit=telegram-stage-qa-network.service
+readonly script=/usr/local/libexec/telegram-stage-qa-network
+readonly marker=/run/telegram-stage-qa-network/ready
+readonly -a private=(10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16)
+
+network_mode() {
+    /usr/bin/docker network inspect --format '{{.Driver}} {{.EnableIPv6}} {{index .Options "com.docker.network.bridge.name"}} {{index .Options "com.docker.network.bridge.enable_icc"}}' "$name"
+}
+
+configure() {
+    # This hook runs before iptables, even when Tailscale prepends an accepting rule.
+    # Keeping it in its own table also separates it from ordinary UFW reloads.
+    /usr/sbin/nft -f - <<NFT
+destroy table inet $nft_table
+table inet $nft_table {
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "$bridge" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
+    }
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "$bridge" drop
+    }
+}
+NFT
+    /usr/sbin/iptables -w 5 -C FORWARD -j DOCKER-USER
+    local egress=() inbound=() range
+    if ! /usr/sbin/iptables -w 5 -C DOCKER-USER -i "$bridge" -j "$chain" 2>/dev/null; then
+        egress=(-I DOCKER-USER 1 -i "$bridge" -j "$chain")
+    fi
+    if ! /usr/sbin/iptables -w 5 -C INPUT -i "$bridge" -j DROP 2>/dev/null; then
+        inbound=(-I INPUT 1 -i "$bridge" -j DROP)
+    fi
+    {
+        printf '*filter\n:%s - [0:0]\n' "$chain"
+        for range in "${private[@]}"; do printf -- '-A %s -d %s -j DROP\n' "$chain" "$range"; done
+        if ((${#egress[@]})); then printf '%s\n' "${egress[*]}"; fi
+        if ((${#inbound[@]})); then printf '%s\n' "${inbound[*]}"; fi
+        printf 'COMMIT\n'
+    } | /usr/sbin/iptables-restore -w 5 --noflush
+    if ! /usr/bin/docker network inspect "$name" >/dev/null 2>&1; then
+        /usr/bin/docker network create --driver bridge --ipv6=false \
+            --opt "com.docker.network.bridge.name=$bridge" \
+            --opt com.docker.network.bridge.enable_icc=false "$name" >/dev/null
+    fi
+    if [[ $(network_mode) != "bridge false $bridge false" ]]; then
+        echo 'Existing Stage QA Docker network does not match the restricted IPv4 bridge.' >&2
+        exit 1
+    fi
+    printf '%s\n' nft-priority-guard > "$marker"
+}
+
+case "${1-}" in
+    check)
+        if ! grep -Fxq nft-priority-guard "$marker" 2>/dev/null ||
+            ! systemctl is-enabled --quiet "$unit" || ! systemctl is-active --quiet "$unit"; then exit 3; fi
+        cmp -s "$0" "$script" || exit 3
+        cmp -s "$(dirname -- "$0")/$unit" "/etc/systemd/system/$unit" || exit 3
+        [[ $(network_mode) == "bridge false $bridge false" ]] || exit 3
+        if (( EUID == 0 )); then
+            /usr/sbin/nft list table inet "$nft_table" >/dev/null || exit 3
+            /usr/sbin/iptables -w 5 -C DOCKER-USER -i "$bridge" -j "$chain" || exit 3
+            /usr/sbin/iptables -w 5 -C INPUT -i "$bridge" -j DROP || exit 3
+        fi
+        ;;
+    install)
+        install -D -m 0755 "$0" "$script"
+        install -D -m 0644 "$(dirname -- "$0")/$unit" "/etc/systemd/system/$unit"
+        systemctl daemon-reload
+        systemctl enable "$unit"
+        systemctl restart "$unit"
+        ;;
+    configure) configure ;;
+    *) echo 'Usage: network {check|install|configure}' >&2; exit 2 ;;
+esac

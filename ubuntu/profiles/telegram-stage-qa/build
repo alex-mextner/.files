@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Packages only reviewed branches for the Telegram Stage QA user service.
+set -euo pipefail
+umask 077
+if (($# != 3)); then
+    printf 'Usage: %s QA_CLI_CHECKOUT EXPENSES_CHECKOUT CALENDAR_CHECKOUT\n' "$0" >&2
+    exit 2
+fi
+profile=$(cd -- "$(dirname -- "$0")" && pwd)
+scratch_root=$HOME/work/sr
+mkdir -p -- "$scratch_root"
+docker_root=$(docker info --format '{{.DockerRootDir}}')
+free_disk=$(df --output=avail -B1 "$scratch_root" | awk 'NR==2 {print $1}')
+docker_disk=$(df --output=avail -B1 "$docker_root" | awk 'NR==2 {print $1}')
+free_memory=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
+if (( free_disk < 15150000000 || docker_disk < 15150000000 || free_memory < 11534336 )); then
+    echo 'Image build refused: must leave 15 GB disk and 10 GiB memory free.' >&2
+    exit 1
+fi
+export GIT_NO_REPLACE_OBJECTS=1
+readonly QA_REF=61c6556840084b12d0e1e15f680830a7aac06fd0
+readonly EXPENSES_REF=31ad318240387061154d54b5d5eab09d07ff6453
+readonly CALENDAR_REF=2ae11abf455611797a52933436522a968d290335
+git -C "$1" merge-base --is-ancestor "$QA_REF" refs/remotes/origin/main
+git -C "$2" merge-base --is-ancestor "$EXPENSES_REF" refs/remotes/origin/main
+git -C "$3" merge-base --is-ancestor "$CALENDAR_REF" refs/remotes/origin/main
+
+context=$(mktemp -d -- "$scratch_root/telegram-stage-qa.XXXXXXXX")
+trap 'rm -r -- "$context"' EXIT
+# The scratch directory stays private; its image inputs must be readable by a non-root user.
+umask 022
+mkdir -- "$context/expenses" "$context/calendar"
+cp -- "$profile"/{Containerfile,qa,browser.json,expenses.json,calendar.json} "$context/"
+git -C "$1" ls-tree -r -z --name-only "$QA_REF" -- qa_cli | while IFS= read -r -d '' path; do
+    mkdir -p -- "$context/${path%/*}"
+    git -C "$1" cat-file blob "$QA_REF:$path" > "$context/$path"
+done
+copy_helpers() {
+    local checkout=$1 revision=$2 target=$3 helper
+    shift 3
+    for helper in "$@"; do
+        git -C "$checkout" cat-file blob "$revision:scripts/$helper" > "$context/$target/$helper"
+    done
+}
+copy_helpers "$2" "$EXPENSES_REF" expenses stage-qa-browser.py stage_qa_common.py stage-smoke.py
+copy_helpers "$3" "$CALENDAR_REF" calendar stage-qa-browser.py stage_qa_common.py stage-smoke.py stage_onboarding.py
+
+archive=$context/agent-browser.tgz
+curl --max-time 60 -fsSLo "$archive" https://registry.npmjs.org/agent-browser/-/agent-browser-0.39.1.tgz
+printf '%s  %s\n' 9efb4de1a5406f1b32dfcca2890e272053caace3369b6294d47240384e0a4732 "$archive" | sha256sum -c
+tar -xzOf "$archive" package/bin/agent-browser-linux-x64 > "$context/agent-browser"
+unlink "$archive"
+docker build --build-arg QA_UID="$(id -u)" --build-arg QA_GID="$(id -g)" \
+    --file "$context/Containerfile" --tag telegram-stage-qa:local "$context"

@@ -1,0 +1,37 @@
+[Unit]
+Description=Isolated Telegram stage QA runtime
+AssertFileIsExecutable=/opt/google/chrome/chrome
+AssertFileIsExecutable=/usr/bin/python3.14
+AssertPathIsDirectory=/usr/lib/x86_64-linux-gnu
+
+[Service]
+UMask=0077
+StateDirectory=telegram-stage-qa
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/grep -Fxq nft-priority-guard /run/telegram-stage-qa-network/ready
+ExecStartPre=/usr/bin/docker image inspect --format {{.Id}} telegram-stage-qa:local
+ExecStart=/usr/bin/docker run --rm --init --name telegram-stage-qa --pull=never \
+    --network telegram-stage-qa --sysctl net.ipv6.conf.all.disable_ipv6=1 \
+    --hostname telegram-stage-qa --dns 1.1.1.1 --dns 9.9.9.9 \
+    --env SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    --user %U:%G --cap-drop ALL --security-opt no-new-privileges --read-only \
+    --env AGENT_BROWSER_IDLE_TIMEOUT_MS=120000 \
+    --memory 1200m --memory-swap 1200m --pids-limit 512 --tmpfs /tmp:rw,nosuid,nodev,size=256m --shm-size 128m \
+    --mount type=bind,src=%S/telegram-stage-qa,dst=/profile \
+    --mount type=bind,src=/opt/google/chrome,dst=/opt/google/chrome,readonly \
+    --mount type=bind,src=/usr/lib/x86_64-linux-gnu,dst=/usr/lib/x86_64-linux-gnu,readonly \
+    --mount type=bind,src=/usr/bin,dst=/host-bin,readonly \
+    --mount type=bind,src=/usr/lib/python3.14,dst=/usr/lib/python3.14,readonly \
+    --mount type=bind,src=/etc/fonts,dst=/etc/fonts,readonly \
+    --mount type=bind,src=/usr/share/fontconfig,dst=/usr/share/fontconfig,readonly \
+    --mount type=bind,src=/usr/share/fonts,dst=/usr/share/fonts,readonly \
+    --mount type=bind,src=/etc/ssl/certs,dst=/etc/ssl/certs,readonly \
+    telegram-stage-qa:local
+ExecStartPost=/usr/bin/timeout 15 %h/.local/bin/telegram-stage-qa ready
+ExecStop=/usr/bin/docker stop --time 10 telegram-stage-qa
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
