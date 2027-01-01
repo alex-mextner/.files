@@ -18,6 +18,10 @@ if [ -r "$HOME/.config/rig/config.yaml" ]; then
   done < "$HOME/.config/rig/config.yaml"
   unset _files_line
 fi
+_files_agent_tools=${_files_agent_tools%% #*} # a comment, then quotes
+case $_files_agent_tools in
+  '"'*'"' | "'"*"'") _files_agent_tools=${_files_agent_tools#?}; _files_agent_tools=${_files_agent_tools%?} ;;
+esac
 case $_files_agent_tools in "~/"*) _files_agent_tools=$HOME/${_files_agent_tools#??} ;; esac
 if [ -n "$_files_agent_tools" ] && [ -r "$_files_agent_tools/agent-hooks/quarantine-gate/owner-shell.sh" ]; then
   . "$_files_agent_tools/agent-hooks/quarantine-gate/owner-shell.sh"
@@ -31,23 +35,25 @@ _files_own_project() {
 }
 
 _files_project_bin() {
-  local code=$? rest="$PATH:" entry new=
+  local code=$? old=${_FILES_PROJECT_BIN:--} rest="$PATH:" entry bin= new=
+  # a path with a colon cannot be one entry of PATH
+  case $PWD in *:*) ;; *) [ -d node_modules/.bin ] && _files_own_project && bin=${PWD%/}/node_modules/.bin ;; esac
+  export _FILES_PROJECT_BIN=$bin
   while [ -n "$rest" ]; do
     entry=${rest%%:*} rest=${rest#*:}
-    case $entry in "${_FILES_PROJECT_BIN:--}") ;; /*) new=$new:$entry ;; esac
+    case $entry in
+      "$old") continue ;;
+      /usr/*) new=$new${bin:+:$bin} bin= ;; # before the system's programs, after the user's own and rig's wrappers
+    esac
+    case $entry in /*) new=$new:$entry ;; esac
   done
-  new=${new#:}
-  _FILES_PROJECT_BIN=
-  if [ -d node_modules/.bin ] && _files_own_project; then
-    _FILES_PROJECT_BIN=${PWD%/}/node_modules/.bin
-    new=$_FILES_PROJECT_BIN:$new
-  fi
-  export _FILES_PROJECT_BIN
-  [ "$new" = "$PATH" ] || PATH=$new
+  new=$new${bin:+:$bin}
+  [ "${new#:}" = "$PATH" ] || PATH=${new#:}
   return $code
 }
 
-# zsh: at every change of folder and, for a folder installed just now, before the prompt. bash has only the prompt.
+# zsh: at every change of folder and, for a folder installed just now, before the prompt. bash has only
+# the prompt: `cd project && tool` in one line does not find the tool there.
 if [ -n "${ZSH_VERSION-}" ]; then
   autoload -Uz add-zsh-hook
   add-zsh-hook chpwd _files_project_bin
