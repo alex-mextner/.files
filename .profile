@@ -11,7 +11,6 @@
 #
 export N_PREFIX="$HOME/n"  # Added by n-install (see http://git.io/n-install-repo).
 case ":$PATH:" in *":$N_PREFIX/bin:"*) ;; *) PATH="$PATH:$N_PREFIX/bin" ;; esac
-export PATH="./node_modules/.bin/:$PATH"
 
 # nvm.sh is sh-compatible; its bash completion is loaded by .zshrc
 export NVM_DIR="$HOME/.nvm"
