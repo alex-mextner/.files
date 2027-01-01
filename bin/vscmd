@@ -1,102 +1,307 @@
-#!/usr/bin/env bash
-# vscmd — Execute a VS Code command for a specific workspace folder
-#
-# Usage:
-#   vscmd <commandId> [-p <project-path>]
-#
-# Examples:
-#   vscmd workbench.action.reloadWindow -p /Users/ultra/work/ext-test-projects/react-vite-tw4-twitter/
+#!/usr/bin/env node
+// vscmd — run an allow-listed command in (or read diagnostics from) a VS Code window that runs the
+// hyperide.window-control companion extension, over its per-window unix socket.
+// Tested on Linux; macOS uses the same unix sockets (untested). No OS-level input: nothing is typed into any
+// window. On macOS WITHOUT any companion socket an allowed command falls back to the legacy osascript driver
+// (ubuntu/modules/vscmd/libexec/vscmd-mac-fallback, deliberately not on PATH), with a warning.
+// Test seams: VSCMD_PLATFORM and VSCMD_MAC_FALLBACK stand in for the platform and the driver.
+// `vscmd --help` prints the usage and the exit codes; `vscmd --version` the version of the companion.
+'use strict';
 
-set -euo pipefail
+const net = require('node:net');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
-COMMAND=""
-PROJECT_PATH=""
+// One definition of socket naming and the allow-list: the extension's own core module, in this repository.
+let core;
+try {
+  core = require(path.join(__dirname, '..', 'ubuntu', 'modules', 'vscmd', 'extension', 'src', 'core.js'));
+} catch (err) {
+  process.stderr.write('vscmd: cannot load the vscmd core module: ' + err.message + '\n');
+  process.exit(1);
+}
 
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    -p|--project)
-      PROJECT_PATH="$2"
-      shift 2
-      ;;
-    -*)
-      echo "Unknown flag: $1" >&2
-      echo "Usage: vscmd <commandId> [-p <project-path>]" >&2
-      exit 1
-      ;;
-    *)
-      if [[ -z "$COMMAND" ]]; then
-        COMMAND="$1"
-      else
-        echo "Unexpected argument: $1" >&2
-        exit 1
-      fi
-      shift
-      ;;
-  esac
-done
+// A Map, not an object: a command id like "constructor" or "toString" must not resolve to an inherited member.
+const PROBES = new Map([
+  ['ping', 'ping'],
+  ['info', 'info'],
+  ['diagnostics', 'getDiagnostics'],
+]);
+const DISCOVER_TIMEOUT_MS = 2000; // a live host answers `info` at once; a longer wait means busy or starting
+const DEFAULT_TIMEOUT_S = 8;
+const MAX_TIMER_MS = 2147483647;
+const uid = process.getuid();
+const platform = process.env.VSCMD_PLATFORM || process.platform;
+const MAC_FALLBACK = process.env.VSCMD_MAC_FALLBACK || path.join(__dirname, '..', 'ubuntu', 'modules', 'vscmd', 'libexec', 'vscmd-mac-fallback');
 
-if [[ -z "$COMMAND" ]]; then
-  echo "Error: command ID is required" >&2
-  echo "Usage: vscmd <commandId> [-p <project-path>]" >&2
-  exit 1
-fi
-
-# Find code binary
-CODE_BIN=""
-for candidate in /usr/local/bin/code "$HOME/.vscode/bin/code" "$HOME/.cursor/bin/cursor" /opt/homebrew/bin/cursor; do
-  if [[ -x "$candidate" ]]; then
-    CODE_BIN="$candidate"
-    break
-  fi
-done
-[[ -z "$CODE_BIN" ]] && CODE_BIN="$(which code 2>/dev/null || true)"
-
-if [[ -z "$CODE_BIN" ]]; then
-  echo "Error: 'code' CLI not found. Install it via VS Code: Cmd+Shift+P → 'Install code command in PATH'" >&2
-  exit 1
-fi
-
-# Detect app name and process name for AppleScript (Cursor vs VS Code).
-# 'tell application' uses the app bundle name; 'tell process' uses the running process name.
-APP_NAME="Visual Studio Code"
-PROCESS_NAME="Code"
-if [[ "$CODE_BIN" == *cursor* ]]; then
-  APP_NAME="Cursor"
-  PROCESS_NAME="Cursor"
-fi
-
-# Focus the project window if path given
-if [[ -n "$PROJECT_PATH" ]]; then
-  PROJECT_PATH="$(cd "$PROJECT_PATH" 2>/dev/null && pwd)" || {
-    echo "Error: project path does not exist: $PROJECT_PATH" >&2
-    exit 1
+// Every way out is a thrown Exit, written and exited at the one place at the bottom: a bare process.exit() right
+// after a large process.stdout.write() to a pipe cuts the output short, so the success path never calls it.
+class Exit extends Error {
+  constructor(code, text, stream) {
+    super(text);
+    this.exitCode = code;
+    this.stream = stream;
   }
-  "$CODE_BIN" --reuse-window "$PROJECT_PATH" 2>/dev/null || true
-  sleep 1
-fi
+}
 
-# Execute command via AppleScript: set frontmost, open command palette, type, Enter.
-# 'tell application App to activate' must be separate from 'tell application System Events'
-# — combining them in one heredoc causes -609 Connection Invalid on Electron apps.
-# Use clipboard for text input — keystroke is layout-dependent (non-Latin layouts
-# produce garbage). Set clipboard, paste with Cmd+V, restore clipboard after.
-PREV_CLIPBOARD="$(pbpaste 2>/dev/null || true)"
-printf '%s' "$COMMAND" | pbcopy
+function fail(code, message) {
+  throw new Exit(code, 'vscmd: ' + message + '\n', 'stderr');
+}
 
-osascript -e "tell application \"$APP_NAME\" to activate" 2>/dev/null || true
-osascript <<EOF
-tell application "System Events"
-  tell process "$PROCESS_NAME"
-    set frontmost to true
-    delay 0.5
-    key code 35 using {command down, shift down}
-    delay 0.5
-    key code 9 using {command down}
-    delay 0.4
-    key code 36
-  end tell
-end tell
-EOF
+const HELP = `vscmd: run an allow-listed command in, or read diagnostics from, a VS Code window that runs the
+hyperide.window-control companion extension. Tested on Linux (macOS uses the same unix sockets, untested);
+nothing is typed into any window.
 
-# Restore clipboard
-printf '%s' "$PREV_CLIPBOARD" | pbcopy
+usage:
+  vscmd <commandId> [-p <project-path>] [--arg <json>]... [--timeout <seconds>]   run an allow-listed command
+  vscmd ping|info|diagnostics [-p <project-path>] [--timeout <seconds>]            probe a window, read its Problems and HyperIDE logs
+  vscmd list                                                                       every live window with the extension
+  vscmd --version
+
+-p picks the window that has <project-path> open; without it exactly one window must be live.
+--arg values are JSON and reach only the exact-listed workbench commands (hypercanvas.* commands take none).
+--timeout is how long to wait for the command's answer, default ${DEFAULT_TIMEOUT_S} s; a command still running by then is
+not stopped (finding the window itself waits at most ${DISCOVER_TIMEOUT_MS / 1000} s). Only commands on the extension's allow-list run (window and
+extension-host reloads, hypercanvas.*, the Problems view); anything else is refused, before any window is asked.
+Output is JSON on stdout. On macOS with no companion socket at all, an allowed command falls back to the legacy
+osascript driver, which types into the focused window (it keeps its own exit codes); agents must not rely on it.
+
+exit codes:
+  0  ok
+  1  other error, wrong usage, or no answer in time (the command may still be running)
+  2  ambiguous target: several windows match, or a socket did not answer so uniqueness is unproven
+  3  command refused: not on the allow-list, or arguments given to a hypercanvas.* command
+  4  no socket: no live window matches, or the extension is not active there
+  5  a socket exists but did not answer: the window is busy or still starting, retry in a moment
+`;
+
+function usage(hint) {
+  throw new Exit(1, (hint ? 'vscmd: ' + hint + '\n\n' : '') + HELP, 'stderr');
+}
+
+function companionVersion() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ubuntu', 'modules', 'vscmd', 'extension', 'package.json'), 'utf8')).version;
+}
+
+function parseArgv(argv) {
+  const out = { command: null, project: null, args: [], timeoutS: DEFAULT_TIMEOUT_S };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-p' || a === '--project') {
+      out.project = argv[++i];
+      if (!out.project) usage(a + ' needs a path');
+    } else if (a === '--arg') {
+      const raw = argv[++i];
+      try {
+        out.args.push(JSON.parse(raw));
+      } catch {
+        usage('--arg needs a JSON value, got: ' + raw);
+      }
+    } else if (a === '--timeout') {
+      out.timeoutS = Number(argv[++i]);
+      // a timer longer than 2^31-1 ms silently becomes 1 ms in Node
+      if (!(out.timeoutS > 0 && out.timeoutS * 1000 <= MAX_TIMER_MS)) usage('--timeout needs a number of seconds between 0 and ' + Math.floor(MAX_TIMER_MS / 1000) + ', got: ' + argv[i]);
+    } else if (a === '-h' || a === '--help') {
+      throw new Exit(0, HELP, 'stdout');
+    } else if (a === '-v' || a === '--version') {
+      throw new Exit(0, 'vscmd ' + companionVersion() + '\n', 'stdout');
+    } else if (a.startsWith('-')) usage('unknown flag: ' + a);
+    else if (out.command === null) out.command = a;
+    else usage('unexpected argument: ' + a);
+  }
+  if (out.command === null) usage('a command or subcommand is required');
+  return out;
+}
+
+// One JSON-RPC request per connection. Rejects with { noSocket } when nothing listens, { timeout } on silence.
+function request(socketPath, method, params, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const sock = net.connect(socketPath);
+    const timer = setTimeout(() => {
+      sock.destroy();
+      reject({ timeout: true });
+    }, timeoutMs);
+    sock.on('data', (chunk) => chunks.push(chunk));
+    sock.on('error', (err) => {
+      clearTimeout(timer);
+      reject({ noSocket: ['ECONNREFUSED', 'ENOENT', 'ENOTSOCK'].includes(err.code), error: err });
+    });
+    sock.on('end', () => {
+      clearTimeout(timer);
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (err) {
+        reject({ error: err });
+      }
+    });
+    sock.end(JSON.stringify(core.makeRequest(1, method, params))); // write, then half-close
+  });
+}
+
+// Every socket file in the candidate directories (only directories that pass the safety rule), optionally
+// narrowed to one folder's hash.
+const ignoredDirs = new Set();
+function socketFiles(prefix) {
+  const files = [];
+  for (const dir of core.candidateSocketDirs(process.env, uid)) {
+    let stat;
+    try {
+      stat = fs.lstatSync(dir);
+    } catch {
+      continue;
+    }
+    if (!core.isSafeSocketDir(stat, uid)) {
+      ignoredDirs.add(dir); // never read or cleaned through; the exit 4 message says so
+      continue;
+    }
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (core.parseSocketName(name) && (!prefix || name.startsWith(prefix))) files.push(path.join(dir, name));
+    }
+  }
+  return files;
+}
+
+// The windows behind those sockets that answer `info` (asked all at once: one busy host costs one timeout, not
+// one per socket); the rest are reported as skipped: a listener that accepted and stayed silent (a busy or
+// starting host). A socket nothing listens on is stale whatever its pid says (a reused pid number must not make
+// it permanent) and is removed; a window in another pid namespace still answers, so it is never taken for stale.
+// A multi-root window answers on one socket per folder: it is still ONE window.
+async function liveWindows(files) {
+  const answers = await Promise.all(
+    files.map((file) =>
+      request(file, 'info', {}, DISCOVER_TIMEOUT_MS).then(
+        (response) => ({ file, response }),
+        (err) => ({ file, err }),
+      ),
+    ),
+  );
+  const windows = [];
+  const skipped = [];
+  for (const { file, response, err } of answers) {
+    if (err) {
+      if (err.noSocket) {
+        try {
+          fs.unlinkSync(file);
+        } catch {
+          /* raced away */
+        }
+      } else skipped.push(file);
+    } else if (!response || !response.result) skipped.push(file);
+    else if (!windows.some((w) => w.pid === response.result.pid && w.windowId === response.result.windowId)) {
+      windows.push({ socket: file, ...response.result });
+    }
+  }
+  return { windows, skipped };
+}
+
+// `-p <folder>` and the extension hash the same string: the folder's real path.
+function folderKey(folder) {
+  try {
+    return fs.realpathSync.native(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+}
+
+function describe(window) {
+  const folders = window.workspaceFolders && window.workspaceFolders.length ? window.workspaceFolders.join(', ') : '(empty workspace)';
+  return '  ' + folders + '  windowId ' + window.windowId + '  pid ' + window.pid;
+}
+
+function notAnswering(skipped) {
+  const pids = [...new Set(skipped.map((file) => core.parseSocketName(path.basename(file)).pid))];
+  return skipped.length + ' socket(s) did not answer within ' + DISCOVER_TIMEOUT_MS / 1000 + ' s (extension host pid ' + pids.join(', ') + ': busy or still starting)';
+}
+
+function shellQuote(text) {
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : "'" + text.replace(/'/g, "'\\''") + "'";
+}
+
+// The legacy driver types into the focused window with osascript: macOS only, only when NO companion socket
+// exists at all (a busy window is not "none"), and only with a warning. Agents must not rely on it.
+function macFallback(command, project, args) {
+  if (platform !== 'darwin' || !fs.existsSync(MAC_FALLBACK)) return;
+  if (args.length) fail(1, '--arg is not supported by the legacy macOS driver');
+  process.stderr.write('vscmd: no companion socket: falling back to the legacy osascript keystroke driver\n');
+  const result = spawnSync('/bin/bash', [MAC_FALLBACK, command, ...(project ? ['-p', project] : [])], { stdio: 'inherit' });
+  process.exit(result.status === null ? 1 : result.status);
+}
+
+// Why there is no window for -p <project>, with the one hint that usually fixes it: -p must be a workspace folder
+// exactly, so a folder INSIDE an open one is answered with the folder to pass.
+async function noSocketMessage(project) {
+  const ignored = ignoredDirs.size ? ' (ignored ' + [...ignoredDirs].join(', ') + ': not a private directory owned by you)' : '';
+  if (!project) return 'no VS Code window with the hyperide.window-control extension is live (open VS Code; right after installing the extension a window activates it on its next reload)' + ignored;
+  const wanted = folderKey(project);
+  const { windows } = await liveWindows(socketFiles());
+  for (const window of windows) {
+    const parent = (window.workspaceFolders || []).find((folder) => wanted.startsWith(folder + path.sep));
+    if (parent) return 'no socket for ' + project + ': it is inside ' + parent + ', which window ' + window.windowId + ' has open; pass -p ' + shellQuote(parent) + ignored;
+  }
+  return 'no socket for ' + project + ': open that folder in a VS Code window that has the hyperide.window-control extension active' + ignored;
+}
+
+async function main() {
+  const { command, project, args, timeoutS } = parseArgv(process.argv.slice(2));
+  const probe = PROBES.get(command);
+  // the allow-list is enforced by the extension, but a command that can never run is refused here too, before any
+  // window is asked: nothing off the list reaches a socket or the macOS keystroke driver
+  if (!probe && command !== 'list') {
+    if (!core.isCommandAllowed(command)) fail(3, "command '" + command + "' is not on the vscmd allow-list");
+    if (args.length > 0 && !core.allowsArgs(command)) fail(3, "command '" + command + "' takes no arguments through vscmd (only the exact-listed workbench commands do)");
+  }
+
+  if (command === 'list') {
+    const { windows, skipped } = await liveWindows(socketFiles());
+    if (skipped.length) process.stderr.write('vscmd: warning: ' + notAnswering(skipped) + '\n');
+    process.stdout.write(JSON.stringify(windows) + '\n');
+    return;
+  }
+
+  const target = project || 'any window';
+  const { windows, skipped } = await liveWindows(socketFiles(project ? core.socketPrefix(folderKey(project)) : undefined));
+  if (windows.length === 0) {
+    if (skipped.length) fail(5, target + ': ' + notAnswering(skipped) + '; retry in a moment');
+    if (!probe && socketFiles().length === 0) macFallback(command, project, args);
+    fail(4, await noSocketMessage(project));
+  }
+  if (windows.length > 1) {
+    const folderless = windows.some((w) => !(w.workspaceFolders && w.workspaceFolders.length));
+    fail(
+      2,
+      (project
+        ? windows.length + ' windows have ' + project + ' open and -p cannot tell them apart; close all but one:\n' + windows.map(describe).join('\n')
+        : windows.length + ' windows are live; pass -p <project-path> of one of them:\n' + windows.map(describe).join('\n')) +
+        (folderless ? '\na window without a folder cannot be picked with -p: close it or open a folder in it' : ''),
+    );
+  }
+  if (skipped.length) {
+    // the only window that answered may not be the one meant: a probe can go on, a state-changing command must name its window
+    if (!probe) {
+      fail(2, 'a state-changing command needs every candidate socket to answer, and ' + notAnswering(skipped) + (project ? '; retry in a moment, or close the other window that has ' + project + ' open' : '; pass -p <project-path> to name the window'));
+    }
+    process.stderr.write('vscmd: warning: ' + notAnswering(skipped) + '\n');
+  }
+
+  let response;
+  try {
+    response = await request(windows[0].socket, probe || 'runCommand', probe ? {} : { commandId: command, args }, timeoutS * 1000);
+  } catch (err) {
+    if (err.timeout) {
+      fail(1, 'no answer from ' + windows[0].windowId + ' within ' + timeoutS + ' s: the extension host is busy or the command is still running (it is not stopped); check with vscmd info, or retry with a longer --timeout');
+    }
+    fail(err.noSocket ? 4 : 1, String((err.error && err.error.message) || err.error || err));
+  }
+  if (response.error) fail(core.exitCodeFor(response.error), response.error.message);
+  process.stdout.write(JSON.stringify(response.result) + '\n');
+}
+
+main().then(
+  () => {}, // end by itself: stdout drains first, however large the answer
+  (err) => {
+    const exit = err instanceof Exit ? err : new Exit(1, 'vscmd: ' + String((err && err.message) || err) + '\n', 'stderr');
+    process[exit.stream].write(exit.message, () => process.exit(exit.exitCode));
+  },
+);

@@ -1,0 +1,32 @@
+{
+  "name": "window-control",
+  "displayName": "vscmd Window Control",
+  "publisher": "hyperide",
+  "version": "0.1.0",
+  "description": "Companion for the vscmd CLI: lets agents reload this window and read its diagnostics over a per-workspace unix socket. File permissions are the only auth.",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.84.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "main": "./src/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alex-mextner/.files.git",
+    "directory": "ubuntu/modules/vscmd/extension"
+  },
+  "scripts": {
+    "test": "bun test --isolate test/"
+  }
+}
