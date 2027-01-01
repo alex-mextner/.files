@@ -18,7 +18,7 @@ if [ -r "$HOME/.config/rig/config.yaml" ]; then
   done < "$HOME/.config/rig/config.yaml"
   unset _files_line
 fi
-_files_agent_tools=${_files_agent_tools%% #*} # a comment, then quotes
+_files_agent_tools=${_files_agent_tools%% \#*} # a comment, then quotes
 case $_files_agent_tools in
   '"'*'"' | "'"*"'") _files_agent_tools=${_files_agent_tools#?}; _files_agent_tools=${_files_agent_tools%?} ;;
 esac
