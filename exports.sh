@@ -20,4 +20,3 @@ for _brew_prefix in /opt/homebrew /home/linuxbrew/.linuxbrew /usr/local; do
   fi
 done
 unset _brew_prefix
-export PATH="./node_modules/.bin:$PATH"

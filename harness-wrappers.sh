@@ -30,3 +30,6 @@ if [ -d "$_harness_wrappers_dir" ]; then
   export REVIEW_MAX_CONCURRENCY="${REVIEW_MAX_CONCURRENCY:-2}"
 fi
 unset _harness_wrappers_dir _harness_wrappers_rest _harness_wrappers_path _harness_wrappers_entry
+
+# Somebody else's projects: the question before a package manager starts there, and PATH of the user's own project.
+[ ! -r "$HOME/.files/quarantine.sh" ] || . "$HOME/.files/quarantine.sh"

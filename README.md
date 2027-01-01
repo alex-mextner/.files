@@ -88,3 +88,9 @@ declares `harness_wrappers`, and `harness-wrappers.sh` (sourced last by `.profil
 the installer merges into `~/.profile` and `~/.bashrc`) puts `~/.local/share/rig/bin` before the real binaries, since rig
 never edits `PATH`. Print mode, subcommands and `--help` pass straight through. `tests/harness-wrappers.test.sh` checks
 the helper in bash, zsh and dash and the merged startup files as login and non-login interactive shells.
+
+In an interactive bash or zsh, npm, pnpm, yarn, bun, pip, uv, docker and the like ask before they start somebody else's
+project; in the user's own nothing is seen. `quarantine.sh` (sourced by `harness-wrappers.sh`) loads this from the
+agent-tools checkout that rig uses. It also replaces the former PATH entry `./node_modules/.bin`, which let any project bring
+its own `git`: only the current folder's `node_modules/.bin` of the user's own project is in PATH, as an absolute path.
+`tests/quarantine.test.sh` checks both.
