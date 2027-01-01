@@ -1,0 +1,15 @@
+[Unit]
+Description=Restrict Stage QA browser network access
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=telegram-stage-qa-network
+RuntimeDirectoryMode=0755
+ExecStart=/usr/local/libexec/telegram-stage-qa-network configure
+
+[Install]
+WantedBy=docker.service

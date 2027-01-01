@@ -1,0 +1,25 @@
+# Runs only reviewed Stage QA helpers. Never pass a host HOME or credentials as build context.
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+ADD --chmod=0644 --checksum=sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f https://files.pythonhosted.org/packages/dd/b8/d2d6d731733f51684bbf76bf34dab3b70a9148e8f2cef2bb544fccec681a/qrcode-8.2-py3-none-any.whl /opt/qa/qrcode.whl
+COPY --chmod=0755 agent-browser /usr/local/bin/agent-browser
+COPY --chmod=0755 qa /usr/local/bin/qa
+COPY qa_cli /opt/qa/qa_cli
+COPY expenses /opt/stage/expenses
+COPY calendar /opt/stage/calendar
+ARG QA_UID
+ARG QA_GID
+COPY --chown=$QA_UID:$QA_GID --chmod=0600 expenses.json /opt/stage/expenses/browser.json
+COPY --chown=$QA_UID:$QA_GID --chmod=0600 calendar.json /opt/stage/calendar/browser.json
+COPY --chmod=0644 browser.json /opt/qa/agent-browser.json
+# Bind the host binary directory so Python and its standard library update together.
+RUN chmod 0755 /opt/qa && ln -s /host-bin/python3.14 /usr/bin/python3
+# Chromium cannot create its nested namespace in the capability-free container.
+# The service must not publish ports, mount the host home or grant additional privileges.
+ENV HOME=/profile QA_CONFIG_DIR=/profile/.config/qa-cli AGENT_BROWSER_NAMESPACE=stage-qa \
+    QA_BROWSER_BIN=/usr/local/bin/agent-browser AGENT_BROWSER_CONFIG=/opt/qa/agent-browser.json \
+    TMPDIR=/tmp LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu FONTCONFIG_FILE=/etc/fonts/fonts.conf \
+    AGENT_BROWSER_ARGS=--no-sandbox,--disable-background-networking,--disable-sync,--no-first-run \
+    PYTHONHOME=/usr PYTHONPATH=/opt/qa:/opt/qa/qrcode.whl PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+WORKDIR /opt/stage
+USER 65532:65532
+CMD ["/usr/bin/sleep", "infinity"]

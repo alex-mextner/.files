@@ -1,0 +1,27 @@
+# This standalone profile must not manage the service host's desktop or packages.
+[modules]
+base-tools = { enabled = false }
+brew = { enabled = false }
+clipboard = { enabled = false }
+disks = { enabled = false }
+dotfiles = { enabled = false }
+earlyoom = { enabled = false }
+english-in-overview = { enabled = false }
+firefox = { enabled = false }
+firefox-autologin = { enabled = false }
+firefox-policy = { enabled = false }
+git-gh = { enabled = false }
+hyperdock = { enabled = false }
+inotify-limits = { enabled = false }
+memguard = { enabled = false }
+oom-banner = { enabled = false }
+passwords-app = { enabled = false }
+passwords-app-polkit = { enabled = false }
+quicklook = { enabled = false }
+quiet-notifications = { enabled = false }
+session-priority = { enabled = false }
+shell-rc = { enabled = false }
+ssh-server = { enabled = false }
+thumbnailers = { enabled = false }
+wireplumber-portal-conf = { enabled = false }
+zsh = { enabled = false }

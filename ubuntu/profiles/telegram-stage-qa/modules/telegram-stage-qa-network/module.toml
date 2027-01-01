@@ -1,0 +1,9 @@
+description = "Dedicated IPv4 Docker network for stage QA, with host and private-network access blocked"
+enabled = true
+order = 85
+
+[source]
+kind = "system"
+root = true
+install = "network install"
+check = "network check"
