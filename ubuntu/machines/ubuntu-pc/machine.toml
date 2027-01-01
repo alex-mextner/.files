@@ -165,6 +165,8 @@ SESSION_MAX_GB = 24
 # profile.toml's [modules.memguard.swap] stay as they are.
 [modules.memguard]
 zram = true
+# Keep agent build artifacts off tmpfs; the change takes effect on the next boot after apply.
+disk_tmp = true
 
 # Unattended self-heal: a user timer re-runs `ubuntu-tweak apply --commit --no-sudo` at login and daily
 # (never asks for root; the root remainder waits for an interactive `ubuntu-tweak apply --commit`).
