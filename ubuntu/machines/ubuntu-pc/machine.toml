@@ -166,6 +166,13 @@ SESSION_MAX_GB = 24
 [modules.memguard]
 zram = true
 
+# Boot-only /tmp bind from the verified Kingston secondary SSD (not the USB HDD).
+# memguard's disk_tmp mask (separate PR) leaves root-backed /tmp as fallback.
+[modules.tmp-ssd]
+enabled = true
+mountpoint = "/mnt/models"
+uuid = "7b6533f4-9421-4c6f-85e1-e3d92d8e25a5"
+
 # Unattended self-heal: a user timer re-runs `ubuntu-tweak apply --commit --no-sudo` at login and daily
 # (never asks for root; the root remainder waits for an interactive `ubuntu-tweak apply --commit`).
 [modules.autoheal]
