@@ -11,7 +11,7 @@
   "license": "ISC",
   "dependencies": {
     "@types/node": "^20.14.2",
-    "ts-morph": "^22.0.0",
+    "ts-morph": "^29.1.1",
     "tsx": "^4.15.5",
     "typescript": "^5.4.5"
   }
